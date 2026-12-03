@@ -1,5 +1,7 @@
 # SPY 次日 VaR 预测
 
+[项目盘点](PROJECT_STATUS.md) · [版本索引与回测命令](VERSIONS.md) · [研究报告](05-report/SPY_VaR_report.pdf) · [正式结果表](04-oos/main_table_W1000.csv)
+
 用 4,640 个 SPY 日度观测比较历史模拟、GARCH-t、线性 HAR 分位数回归、MLP 与 LSTM。正式样本外区间为 2008-02-05 至 2018-06-27，共 2,618 日。收益分位数采用小数单位，例外定义为当日实现报酬严格低于预测分位数。
 
 ## 版本与项目状态
