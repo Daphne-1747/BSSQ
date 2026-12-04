@@ -128,35 +128,111 @@ def load_data(path):
     return df,X,idx
 
 def run_window(task):
-    path,w,output,limit=task; df,X,idx=load_data(path); r=df.log_ret.to_numpy(); xx=X.to_numpy(); positions=df.index.get_indexer(idx)
-    if limit: positions=positions[:limit]; idx=idx[:limit]
-    forecasts=[]; raw=[]; diagnostics=[]; params=[]; coefs=[]; gb=None; qb={}
-    for j,k in enumerate(positions):
-        # Target k; origin k-1; exactly W known labels k-W,...,k-1.
-        # HAR corresponding feature origins k-W-1,...,k-2, prediction feature k-1.
-        train=np.ascontiguousarray(r[k-w:k]*100); xtrain=np.ascontiguousarray(xx[k-w-1:k-1]); xnew=xx[k-1]
-        assert len(train)==w and len(xtrain)==w and np.isfinite(xtrain).all()
-        hs=np.quantile(train,A,method='linear')/100
-        g,gb,gd=fit_garch(train,gb,audit=(j%100==0)); params.append([idx[j],*gd]); values=[hs,g]; rawvalues=[hs,g]
-        for model,p in [('HAR-D',2),('HAR-DW',3),('HAR-QR',4)]:
-            qs=[]
-            for tau in A:
-                key=(model,tau); b,fall,it,gap=fit_qr(np.ascontiguousarray(xtrain[:,:p]),train,tau,qb.get(key),audit=(j%100==0))
-                qb[key]=b; qs.append(float(xnew[:p]@b)/100); diagnostics.append([idx[j],model,tau,fall,it,gap]); coefs.append([idx[j],model,tau,*list(b),*([np.nan]*(4-p))])
-            rawvalues.append(np.array(qs)); values.append(np.sort(qs))
-        forecasts.append(np.concatenate(values)); raw.append(np.concatenate(rawvalues))
-        if (j+1)%500==0: print(f'W={w}: {j+1}/{len(idx)}',flush=True)
-    columns=pd.MultiIndex.from_product([MODELS,ALPHAS],names=['model','alpha'])
-    pred=pd.DataFrame(forecasts,index=idx,columns=columns); orig=pd.DataFrame(raw,index=idx,columns=columns); pred.index.name=orig.index.name='date'; y=df.log_ret.loc[idx]
-    if not limit: check_design(pred.index,df.loc[OOS_START:OOS_END].index)
-    assert np.isfinite(pred.to_numpy()).all()
-    bt=backtest_table(y,{key:pred[key] for key in pred.columns},periods=None if limit else PERIODS,enforce_design=True,expected_index=idx)
-    out=Path(output); out.mkdir(parents=True,exist_ok=True)
-    pred.to_csv(out/f'forecasts_W{w}.csv'); orig.to_csv(out/f'raw_forecasts_W{w}.csv'); bt.to_csv(out/f'backtests_W{w}.csv'); main_table(bt,benchmark='HS').to_csv(out/f'main_table_W{w}.csv')
-    pd.DataFrame(params,columns=['date','mu_pct','omega_pct2','arch_a','garch_b','nu','forecast_variance_pct2','mean_nll','iterations','successful_starts','persistence']).to_csv(out/f'garch_params_W{w}.csv',index=False)
-    pd.DataFrame(diagnostics,columns=['date','model','alpha','LP_fallback','active_iterations','LP_audit_objective_gap']).to_csv(out/f'qr_diagnostics_W{w}.csv',index=False)
-    pd.DataFrame(coefs,columns=['date','model','alpha','intercept_pct','daily','weekly','monthly']).to_csv(out/f'qr_coefficients_W{w}.csv',index=False)
-    print(f'W={w}: completed {len(idx)} dates',flush=True); return w
+    data_path, window_size, output_dir, limit = task
+    observations, har_features, forecast_dates = load_data(data_path)
+    returns_decimal = observations.log_ret.to_numpy()
+    feature_matrix = har_features.to_numpy()
+    target_positions = observations.index.get_indexer(forecast_dates)
+    if limit:
+        target_positions = target_positions[:limit]
+        forecast_dates = forecast_dates[:limit]
+
+    # Each HAR uses a prefix of [intercept, daily, weekly, monthly].
+    # HAR-QR is the archived CSV key for the paper's HAR-DWM specification.
+    har_specs = (('HAR-D', 2), ('HAR-DW', 3), ('HAR-QR', 4))
+    garch_warm_start = None
+    qr_warm_starts = {}
+    forecast_rows = []
+    raw_forecast_rows = []
+    garch_parameter_rows = []
+    qr_diagnostic_rows = []
+    qr_coefficient_rows = []
+
+    for forecast_index, target_position in enumerate(target_positions):
+        forecast_date = forecast_dates[forecast_index]
+        origin_position = target_position - 1
+        first_training_target = target_position - window_size
+        # Each training return is paired with features from the preceding trading day.
+        training_returns_pct = np.ascontiguousarray(
+            returns_decimal[first_training_target:target_position] * 100
+        )
+        training_features = np.ascontiguousarray(
+            feature_matrix[first_training_target - 1:origin_position]
+        )
+        origin_features = feature_matrix[origin_position]
+        assert len(training_returns_pct) == window_size
+        assert len(training_features) == window_size and np.isfinite(training_features).all()
+
+        audit_day = forecast_index % 100 == 0
+        hs_quantiles = np.quantile(training_returns_pct, A, method='linear') / 100
+        garch_quantiles, garch_warm_start, garch_parameters = fit_garch(
+            training_returns_pct, garch_warm_start, audit=audit_day
+        )
+        garch_parameter_rows.append([forecast_date, *garch_parameters])
+        daily_forecasts = [hs_quantiles, garch_quantiles]
+        daily_raw_forecasts = [hs_quantiles, garch_quantiles]
+
+        for model_name, feature_count in har_specs:
+            model_quantiles = []
+            for tail_probability in A:
+                warm_start_key = (model_name, tail_probability)
+                coefficients, used_lp_fallback, active_iterations, objective_gap = fit_qr(
+                    np.ascontiguousarray(training_features[:, :feature_count]),
+                    training_returns_pct,
+                    tail_probability,
+                    qr_warm_starts.get(warm_start_key),
+                    audit=audit_day,
+                )
+                qr_warm_starts[warm_start_key] = coefficients
+                quantile_pct = float(origin_features[:feature_count] @ coefficients)
+                model_quantiles.append(quantile_pct / 100)
+                qr_diagnostic_rows.append([
+                    forecast_date, model_name, tail_probability,
+                    used_lp_fallback, active_iterations, objective_gap,
+                ])
+                qr_coefficient_rows.append([
+                    forecast_date, model_name, tail_probability, *coefficients,
+                    *([np.nan] * (4 - feature_count)),
+                ])
+            daily_raw_forecasts.append(np.array(model_quantiles))
+            daily_forecasts.append(np.sort(model_quantiles))
+
+        forecast_rows.append(np.concatenate(daily_forecasts))
+        raw_forecast_rows.append(np.concatenate(daily_raw_forecasts))
+        if (forecast_index + 1) % 500 == 0:
+            print(f'W={window_size}: {forecast_index + 1}/{len(forecast_dates)}', flush=True)
+
+    columns = pd.MultiIndex.from_product([MODELS, ALPHAS], names=['model', 'alpha'])
+    forecasts = pd.DataFrame(forecast_rows, index=forecast_dates, columns=columns)
+    raw_forecasts = pd.DataFrame(raw_forecast_rows, index=forecast_dates, columns=columns)
+    forecasts.index.name = raw_forecasts.index.name = 'date'
+    realized_returns = observations.log_ret.loc[forecast_dates]
+    if not limit:
+        check_design(forecasts.index, observations.loc[OOS_START:OOS_END].index)
+    assert np.isfinite(forecasts.to_numpy()).all()
+    backtests = backtest_table(
+        realized_returns, {key: forecasts[key] for key in forecasts.columns},
+        periods=None if limit else PERIODS, enforce_design=True, expected_index=forecast_dates,
+    )
+
+    output_path = Path(output_dir)
+    output_path.mkdir(parents=True, exist_ok=True)
+    forecasts.to_csv(output_path / f'forecasts_W{window_size}.csv')
+    raw_forecasts.to_csv(output_path / f'raw_forecasts_W{window_size}.csv')
+    backtests.to_csv(output_path / f'backtests_W{window_size}.csv')
+    main_table(backtests, benchmark='HS').to_csv(output_path / f'main_table_W{window_size}.csv')
+    pd.DataFrame(garch_parameter_rows, columns=[
+        'date', 'mu_pct', 'omega_pct2', 'arch_a', 'garch_b', 'nu',
+        'forecast_variance_pct2', 'mean_nll', 'iterations', 'successful_starts', 'persistence',
+    ]).to_csv(output_path / f'garch_params_W{window_size}.csv', index=False)
+    pd.DataFrame(qr_diagnostic_rows, columns=[
+        'date', 'model', 'alpha', 'LP_fallback', 'active_iterations', 'LP_audit_objective_gap',
+    ]).to_csv(output_path / f'qr_diagnostics_W{window_size}.csv', index=False)
+    pd.DataFrame(qr_coefficient_rows, columns=[
+        'date', 'model', 'alpha', 'intercept_pct', 'daily', 'weekly', 'monthly',
+    ]).to_csv(output_path / f'qr_coefficients_W{window_size}.csv', index=False)
+    print(f'W={window_size}: completed {len(forecast_dates)} dates', flush=True)
+    return window_size
 
 def main():
     p=argparse.ArgumentParser(); p.add_argument('--data',default='spy_data.csv'); p.add_argument('--output',default='results'); p.add_argument('--windows',nargs='+',type=int,default=[1000,500,1500,2000]); p.add_argument('--workers',type=int,default=1); p.add_argument('--limit',type=int,default=0,help='Smoke test only')
