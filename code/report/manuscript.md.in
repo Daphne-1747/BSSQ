@@ -42,7 +42,7 @@ Table 1. Distribution of the three recorded series, 2000–2018.
 
 The empirical unconditional 1% return quantile is −3.455%, compared with −2.781% for a normal distribution fitted to the same returns. The normal approximation understates the loss magnitude at this deep tail by comparison with the empirical quantile. At 5%, the empirical and Gaussian thresholds are −1.881% and −1.963%, respectively. Thus even the direction of a distributional error can change with the tail. A fitted unconditional Student distribution has 2.55 degrees of freedom. The GARCH model estimates its own innovation degrees of freedom after accounting for volatility dynamics.
 
-![Figure 3. Distribution and serial dependence. The return Q–Q plot exposes tail departures; the autocorrelations distinguish persistence in the scale of returns from predictability of their sign.](../../results/report/figures/figure-2.png){width=6.18in}
+![Figure 3. Distribution and serial dependence. The return Q–Q plot exposes tail departures. The curves show the autocorrelations of daily returns, absolute returns and log realized variance.](../../results/report/figures/figure-2.png){width=6.18in}
 
 The Jarque–Bera statistic compares sample skewness and kurtosis with their Gaussian values of zero and three (Jarque & Bera, 1987). For daily returns it equals 13,060.9 (nominal $p<0.001$). The 1% empirical quantile and the Q–Q plot show where that departure matters for downside risk. The Ljung–Box test assesses whether all autocorrelations through a specified lag are zero (Ljung & Box, 1978). Through lag 10 its statistic is 56.53 for returns (nominal $p<0.001$) and 4,538 for absolute returns (nominal $p<0.001$). The lag-one correlations, −0.071 and 0.260 respectively, show the difference in magnitude. Engle’s (1982) ARCH-LM test asks whether lagged squared shocks help predict the current squared shock. Its five-lag statistic is 1,065.5 ($p<0.001$), consistent with clustering in return variance.
 
@@ -194,7 +194,7 @@ A 1,000-day historical window produces a mean 1% loss of 5.758 on the displayed 
 
 Table 6 puts every classical and neural model on the same dates. At 1%, matched HAR and daily HAR-DWM have losses of 3.44402382 and 3.44411662 before table rounding. Both reject conditional coverage ($p=0.0114$). At that tail, the tests reject neither coverage null for HAR-D, HAR-DW, the MLP or any of the three LSTMs. At 5% and 10%, every specification except HS and GARCH-t has both coverage p-values at or above 0.05. These outcomes describe the observed hit sequences. Ranking the models by their p-values would discard the sizes of forecast errors.
 
-![Figure 5. Classical thresholds during the stress period. Markers identify realized returns below the corresponding daily forecast.](../../results/report/figures/figure-3.png){width=6.18in}
+![Figure 5. Classical thresholds during the stress period.](../../results/report/figures/figure-3.png){width=6.18in}
 
 
 

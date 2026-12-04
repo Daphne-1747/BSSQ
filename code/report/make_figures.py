@@ -261,7 +261,7 @@ def diagrams(output):
     )
     for x, s in [
         (0.25, "Forecast accuracy\nMean pinball loss"),
-        (0.75, "Conditional calibration\nBreaches, UC, CC and DQ"),
+        (0.75, "Observed breach counts\nUnconditional coverage (UC)\nConditional tests (CC and DQ)"),
     ]:
         arrow(a, 0.50, 0.28, x, 0.17)
         box(a, x, 0.1, 0.42, 0.13, s, "#f7eddc")
