@@ -104,17 +104,19 @@ def seed_results(y, ensemble):
         raise ValueError("Invalid model/seed/tail combinations or nonfinite seed predictions")
     rows = []
     max_error = 0.
-    for m in NN_MODELS:
-        for a in ALPHAS:
-            q = raw.loc[:, [(m, s, a) for s in SEEDS]]
-            predictions = q.mean(axis=1)
-            max_error = max(max_error, float((predictions - ensemble[(m, a)]).abs().max()))
-            np.testing.assert_allclose(predictions, ensemble[(m, a)], rtol=0, atol=TOL)
+    for model in NN_MODELS:
+        for alpha in ALPHAS:
+            forecasts_by_seed = raw.loc[:, [(model, seed, alpha) for seed in SEEDS]]
+            recomputed_seed_mean = forecasts_by_seed.mean(axis=1)
+            archived_ensemble_forecast = ensemble[(model, alpha)]
+            max_error = max(max_error, float((recomputed_seed_mean - archived_ensemble_forecast).abs().max()))
+            np.testing.assert_allclose(recomputed_seed_mean, archived_ensemble_forecast, rtol=0, atol=TOL)
             for seed in SEEDS:
-                loss = score(y, q[(m, seed, a)], a)
-                rows.append((display_name(m), a, str(seed), loss.mean() * 10000))
-            loss = score(y, ensemble[(m, a)], a)
-            rows.append((display_name(m), a, "ensemble", loss.mean() * 10000))
+                seed_forecast = forecasts_by_seed[(model, seed, alpha)]
+                seed_loss = score(y, seed_forecast, alpha)
+                rows.append((display_name(model), alpha, str(seed), seed_loss.mean() * 10000))
+            ensemble_loss = score(y, archived_ensemble_forecast, alpha)
+            rows.append((display_name(model), alpha, "ensemble", ensemble_loss.mean() * 10000))
     pd.DataFrame(rows, columns=["model", "alpha", "seed", "mean_pinball_x10000"]).to_csv(
         PLOT / "seed_stability.csv", index=False)
     return max_error
