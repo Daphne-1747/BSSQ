@@ -180,7 +180,8 @@ def run():
     rows = rows[fields].sort_values(["period", "alpha", "model"])
     rows[rows.period == "full"].to_csv(OUT / "full_sample_performance_table.csv", index=False)
     rows[rows.period != "full"].to_csv(OUT / "market_regime_performance_table.csv", index=False)
-    rows[rows.model.isin(ORDER[-3:])].to_csv(PLOT / "lookback_performance.csv", index=False)
+    lookback_models = ("LSTM-L5", "LSTM-L10", "LSTM-L22")
+    rows[rows.model.isin(lookback_models)].to_csv(PLOT / "lookback_performance.csv", index=False)
 
     daily = []
     for (name, alpha), q in forecasts.items():
