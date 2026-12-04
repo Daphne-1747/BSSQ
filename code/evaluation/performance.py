@@ -157,7 +157,19 @@ def run():
     rows = tabulate(y, forecasts)
     rows["model"] = pd.Categorical(rows.source_model.map(display_name), ORDER, ordered=True)
     rows["panel"] = rows.alpha.map({.01: "A", .05: "B", .10: "C"})
-    rows["updating_frequency"] = np.where(rows.model.isin(ORDER[:5]), "Daily", "21-day")
+    refit_frequency_by_source_model = {
+        "HS": "Daily",
+        "GARCH-t": "Daily",
+        "HAR-D": "Daily",
+        "HAR-DW": "Daily",
+        "HAR-QR": "Daily",
+        "HAR-DWM-21d": "21-day",
+        "MLP-QR": "21-day",
+        "LSTM-QR": "21-day",
+        "LSTM-QR-L10": "21-day",
+        "LSTM-QR-L22": "21-day",
+    }
+    rows["updating_frequency"] = [refit_frequency_by_source_model[model] for model in rows.source_model]
     rows["mean_pinball_x10000"] = rows.mean_pinball * 10000
     rows["lowest_loss"] = rows.mean_pinball.eq(rows.groupby(["period", "alpha"]).mean_pinball.transform("min"))
     rows["uc_nonrejection_5pct"] = rows.uc_p >= .05
