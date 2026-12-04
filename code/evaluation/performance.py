@@ -185,14 +185,23 @@ def run():
     lookback_models = ("LSTM-L5", "LSTM-L10", "LSTM-L22")
     rows[rows.model.isin(lookback_models)].to_csv(PLOT / "lookback_performance.csv", index=False)
 
-    daily = []
-    for (name, alpha), q in forecasts.items():
-        loss = score(y, q, alpha)
-        frame = pd.DataFrame(dict(model=display_name(name), alpha=alpha, realized_return=y,
-                                  forecast_quantile=q, hit=(y < q).astype(int), pinball=loss,
-                                  rolling60_pinball_x10000=10000 * loss.rolling(60, min_periods=60).mean()))
-        daily.append(frame.rename_axis("date").reset_index())
-    daily = pd.concat(daily, ignore_index=True)
+    daily_frames = []
+    for (model, alpha), forecast_quantile in forecasts.items():
+        daily_pinball_loss = score(y, forecast_quantile, alpha)
+        hit = (y < forecast_quantile).astype(int)
+        # Each full window includes the current target date and the preceding 59 trading dates.
+        rolling60_pinball_x10000 = 10000 * daily_pinball_loss.rolling(60, min_periods=60).mean()
+        frame = pd.DataFrame({
+            "model": display_name(model),
+            "alpha": alpha,
+            "realized_return": y,
+            "forecast_quantile": forecast_quantile,
+            "hit": hit,
+            "pinball": daily_pinball_loss,
+            "rolling60_pinball_x10000": rolling60_pinball_x10000,
+        })
+        daily_frames.append(frame.rename_axis("date").reset_index())
+    daily = pd.concat(daily_frames, ignore_index=True)
     if daily.duplicated(["date", "model", "alpha"]).any() or len(daily) != 78540:
         raise ValueError("Invalid daily model/date/quantile grid")
     daily.to_csv(PLOT / "daily_forecasts_hits_losses.csv.gz", index=False,
