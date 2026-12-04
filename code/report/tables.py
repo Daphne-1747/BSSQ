@@ -36,6 +36,12 @@ def mark_minimum(value, minimum, decimals):
 def build_tables(results):
     evaluation = results / "evaluation"
     dq = pd.read_csv(evaluation / "dq_results_v5.csv")
+    report_model_order = (
+        "HS", "GARCH-t", "HAR-D", "HAR-DW", "HAR-DWM", "HAR-DWM-21d",
+        "MLP-QR", "LSTM-L5", "LSTM-L10", "LSTM-L22",
+    )
+    dq["model_order"] = pd.Categorical(dq["model"], categories=report_model_order, ordered=True)
+    dq = dq.sort_values(["model_order", "alpha"])
     regimes = pd.read_csv(evaluation / "market_regime_performance_table.csv")
     classical = (
         pd.read_csv(results / "classical/all_results.csv")
