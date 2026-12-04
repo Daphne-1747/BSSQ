@@ -1,6 +1,7 @@
 """Draw all seven report-specific figures from the dated SPY observations and saved forecasts."""
 
 import argparse
+import sys
 from pathlib import Path
 
 import matplotlib
@@ -16,6 +17,9 @@ from matplotlib.patches import FancyBboxPatch
 
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "code"))
+from model_names import display_name
+
 WINDOWS = (500, 1000, 1500, 2000)
 MODELS = ("HS", "GARCH-t", "HAR-QR")
 TAILS = ("0.01", "0.05", "0.1")
@@ -109,7 +113,7 @@ def classical_stress(returns, predictions, output):
         ax.plot(y.index, y, color=PALE, lw=0.65, label="Realized return")
         for model, color, style in zip(MODELS, (GRAY, RUST, BLUE), ("--", "-", "-")):
             ax.plot(
-                q.index, 100 * q[model, tail], color=color, ls=style, lw=1, label=model
+                q.index, 100 * q[model, tail], color=color, ls=style, lw=1, label=display_name(model)
             )
         ax.axhline(0, color=GRAY, lw=0.45)
         ax.set_ylabel(f"{float(tail):.0%} quantile (%)")
@@ -145,7 +149,7 @@ def window_losses(returns, forecasts, output):
             ax.plot(
                 WINDOWS, values, label=label, color=color, marker=marker, ms=4, lw=1.1
             )
-        ax.set(title=model, xticks=WINDOWS, xlabel="Window (observations)")
+        ax.set(title=display_name(model), xticks=WINDOWS, xlabel="Window (observations)")
         ax.xaxis.set_major_formatter(StrMethodFormatter("{x:,.0f}"))
         ax.yaxis.set_major_locator(MaxNLocator(5))
         ax.margins(x=0.08, y=0.09)
@@ -165,11 +169,11 @@ def neural_stress(returns, predictions, output):
     r = returns.loc[q.index] * 100
     fig, ax = plt.subplots(figsize=(8.6, 3.1))
     ax.plot(r.index, r, color="#acb4bd", lw=0.7, label="SPY return")
-    for model, label, color in (
-        ("HAR-DWM-21d", "Matched HAR", "#a85b18"),
-        ("LSTM-QR", "LSTM L5", "#155077"),
+    for model, color in (
+        ("HAR-DWM-21d", "#a85b18"),
+        ("LSTM-QR", "#155077"),
     ):
-        ax.plot(q.index, 100 * q[model, "0.01"], lw=1.3, color=color, label=label)
+        ax.plot(q.index, 100 * q[model, "0.01"], lw=1.3, color=color, label=display_name(model))
     hit = r < 100 * q["LSTM-QR", "0.01"]
     ax.scatter(
         r.index[hit], r[hit], s=17, color="#9e343a", label="LSTM exception", zorder=5

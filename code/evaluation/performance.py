@@ -10,7 +10,9 @@ from scipy.stats import chi2
 
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "results/evaluation"
+sys.path.insert(0, str(ROOT / "code"))
 sys.path.insert(0, str(ROOT / "code/backtesting"))
+from model_names import REPORT_NAME_BY_ARCHIVE_NAME as NAMES, display_name
 from backtest_saved import CLASSICAL_MODELS, FORMAL_MODELS, load_forecasts, load_returns
 from evaluation import ALPHAS, PERIODS, WINDOWS, check_design
 
@@ -18,8 +20,6 @@ CLASSICAL = ROOT / "results/classical"
 FORMAL = ROOT / "results/backtesting/formal"
 NEURAL = ROOT / "results/neural/formal"
 PLOT = OUT / "plotting_data"
-NAMES = {"HAR-QR": "HAR-DWM", "LSTM-QR": "LSTM-L5",
-         "LSTM-QR-L10": "LSTM-L10", "LSTM-QR-L22": "LSTM-L22"}
 ORDER = ["HS", "GARCH-t", "HAR-D", "HAR-DW", "HAR-DWM", "HAR-DWM-21d",
          "MLP-QR", "LSTM-L5", "LSTM-L10", "LSTM-L22"]
 NN_MODELS = ("MLP-QR", "LSTM-QR", "LSTM-QR-L10", "LSTM-QR-L22")
@@ -84,10 +84,6 @@ def verify_official(rows, reference):
         errors[field] = float(delta.max())
         np.testing.assert_allclose(observed[field], expected[old_field], rtol=0, atol=TOL)
     return errors
-
-
-def display_name(source):
-    return NAMES.get(source, source)
 
 
 def verify_forecast_copies(first, second):

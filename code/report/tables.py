@@ -1,6 +1,12 @@
 """Build the checked manuscript's empirical table rows from the archived results."""
 
+import sys
+from pathlib import Path
+
 import pandas as pd
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from model_names import display_name
 
 TAILS = (0.01, 0.05, 0.10)
 WINDOWS = (500, 1000, 1500, 2000)
@@ -138,7 +144,7 @@ def build_tables(results):
     for period in PERIODS:
         tables[f"window_{period}"] = []
     for model in MODELS:
-        name = "HAR-DWM" if model == "HAR-QR" else model
+        name = display_name(model)
         for alpha in TAILS:
             labels = [name, f"{alpha:.0%}"]
             best = labels.copy()
