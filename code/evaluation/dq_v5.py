@@ -75,9 +75,14 @@ def main(verify=False):
     assert len(result)==30 and result.primary.sum()==15 and len(common)==2618
     p=result.loc[result.primary,'dq_p']
     adj=multipletests(p,method='holm')[1]
-    ordered=np.minimum(1,np.maximum.accumulate(np.sort(p)*np.arange(15,0,-1)))
-    np.testing.assert_allclose(np.sort(adj),ordered)
     result.loc[result.primary,'dq_holm']=adj
+    primary_tests = result.loc[result.primary].set_index(["model", "alpha"], verify_integrity=True)
+    ranked_p = primary_tests["dq_p"].sort_values(kind="stable")
+    remaining_tests = np.arange(len(ranked_p), 0, -1)
+    expected_holm = (ranked_p * remaining_tests).cummax().clip(upper=1)
+    for (model, alpha), expected in expected_holm.items():
+        np.testing.assert_equal(primary_tests.at[(model, alpha), "dq_holm"], expected,
+                                err_msg=f"Holm adjustment mismatch for {model} at alpha={alpha}")
     output = OUT / "dq_results_v5.csv"
     if verify:
         saved = pd.read_csv(output, keep_default_na=False, na_values={"dq_holm": [""]},
