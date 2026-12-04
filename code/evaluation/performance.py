@@ -133,20 +133,25 @@ def run():
         rows["window"] = w
         window_tables.append(rows)
         if w == 1000:
-            classical = columns
+            classical_w1000 = columns
     windows = pd.concat(window_tables, ignore_index=True)
     windows["model"] = windows.source_model.map(display_name)
     windows["mean_pinball_x10000"] = windows.mean_pinball * 10000
     windows.drop(columns="source_model").to_csv(PLOT / "classical_windows.csv", index=False)
 
-    formal = load_forecasts(FORMAL / "combined_forecasts_W1000.csv", y.index, FORMAL_MODELS)
-    official_checks["formal_W1000"] = verify_official(tabulate(y, formal), FORMAL / "backtests_W1000.csv")
+    formal_w1000 = load_forecasts(FORMAL / "combined_forecasts_W1000.csv", y.index, FORMAL_MODELS)
+    official_checks["formal_W1000"] = verify_official(tabulate(y, formal_w1000), FORMAL / "backtests_W1000.csv")
     neural = load_forecasts(NEURAL / "neural_forecasts_W1000.csv", y.index, NN_MODELS)
     matched = load_forecasts(FORMAL / "har_dwm_21d_W1000_oos.csv", y.index, ("HAR-DWM-21d",))
-    copy_checks = {name: verify_forecast_copies(formal, data)
-                   for name, data in (("classical", classical), ("neural", neural), ("matched", matched))}
-    copy_checks["five_seed_mean"] = seed_results(y, formal)
-    forecasts = {**classical, **formal}
+    copy_checks = {name: verify_forecast_copies(formal_w1000, data)
+                   for name, data in (("classical", classical_w1000), ("neural", neural), ("matched", matched))}
+    copy_checks["five_seed_mean"] = seed_results(y, formal_w1000)
+
+    # Start in classical CSV order. Only HAR-D and HAR-DW keep their classical forecasts.
+    forecasts = classical_w1000.copy()
+    # Updating in place preserves overlapping keys' positions. The formal archive supplies
+    # HS, GARCH-t, HAR-DWM, HAR-DWM-21d, MLP-QR, LSTM-L5, LSTM-L10 and LSTM-L22.
+    forecasts.update(formal_w1000)
     if len(forecasts) != len(ORDER) * len(ALPHAS):
         raise ValueError("Combined daily table must have 30 unique model/alpha columns")
     rows = tabulate(y, forecasts)
