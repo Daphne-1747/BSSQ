@@ -1,0 +1,9 @@
+{
+  "completed_block_seed_tasks": 60,
+  "required_block_seed_tasks": 2500,
+  "full_OOS_complete": false,
+  "covered_unique_dates": 56,
+  "forecast_vectors": 1120,
+  "all_available_blocks_passed": true,
+  "matched_HAR_dates": 2618
+}

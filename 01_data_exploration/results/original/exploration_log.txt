@@ -1,0 +1,328 @@
+
+================================================================================
+1. DATA STRUCTURE AND QUALITY
+================================================================================
+VARIABLE SPECIFICATION (Oxford-Man Realized Library convention, 5-minute returns r_{t,j}):
+  log_ret : r_t   = log(P_t / P_{t-1})                (forecasting target r_{t+1})
+  rv5     : RV5_t = sum_{j=1..M} r_{t,j}^2            (realised variance)
+  bv      : BV_t  = (pi/2) sum_{j=2..M} |r_{t,j}||r_{t,j-1}|   (bipower variation)
+  The README names rv5 'realized volatility' without giving units; the magnitudes below are
+  consistent with VARIANCE units, so volatility is obtained as sqrt(rv5).
+
+Rows: 4640   Columns: ['log_ret', 'rv5', 'bv']
+Period: 2000-01-04 -> 2018-06-27  (18.48 years)
+Missing values per column: {'log_ret': 0, 'rv5': 0, 'bv': 0}
+Duplicated dates: 0   Index monotonic increasing: True
+Calendar gaps > 4 days (a normal weekend + one holiday is at most 4):
+    2001-09-10 -> 2001-09-17  (7 days)
+    2003-01-16 -> 2003-01-22  (6 days)
+    2004-01-09 -> 2004-01-14  (5 days)
+    2006-12-29 -> 2007-01-03  (5 days)
+    2012-10-26 -> 2012-10-31  (5 days)
+  (2001-09: 9/11 closure; 2007-01-02: Ford funeral closure; 2012-10-29/30: Hurricane Sandy. 2003-01-17/21 and 2004-01-12/13 look like missing trading days - about 4 of 4,644, immaterial.)
+Observations per year: min=123 (2018), max=253 (2008)  [2000 and 2018 are partial/full-year check]
+Non-positive rv5: 0   non-positive bv: 0   exact-zero returns: 2
+Largest |return|: 0.1064 on 2008-10-13
+Largest rv5: 0.007748 on 2008-10-10  (sqrt -> daily vol 0.0880)
+Unit check: magnitudes are consistent with VARIANCE units (sqrt(mean rv5) = 0.0105 vs std(r) = 0.0120); volatility = sqrt(rv5).
+
+Descriptive statistics:
+               mean         std      skew  ex_kurt         min      median        max
+log_ret 0.000133341   0.0120128 -0.207785  8.20876  -0.0968836 0.000525368    0.10642
+rv5     0.000109597 0.000248284   11.7134  244.786 1.21806e-06   4.952e-05 0.00774774
+bv      8.81694e-05 0.000206689   11.4533  214.599 1.05604e-06 3.93467e-05 0.00601815
+
+Table-1 style summary (kurtosis non-excess):
+                   N  Mean  Median    Max    Min  S.D.  Skewness  Kurtosis
+log_ret (%) 4640.000 0.013   0.053 10.642 -9.688 1.201    -0.208    11.209
+rv5 (x1e-4) 4640.000 1.096   0.495 77.477  0.012 2.483    11.713   247.786
+bv (x1e-4)  4640.000 0.882   0.393 60.181  0.011 2.067    11.453   217.599
+
+================================================================================
+2. UNCONDITIONAL DISTRIBUTION OF RETURNS
+================================================================================
+mean=0.000133 std=0.01201 annualised vol=19.07%
+skewness=-0.208  excess kurtosis=8.209
+Jarque-Bera = 13060.9, p = 0  -> normality rejected
+Student-t MLE fit: df=2.55, loc=0.00056, scale=0.00689
+
+Left-tail quantiles (unconditional, full sample):
+       empirical_left   normal  student_t  emp/normal
+alpha                                                
+0.01         -0.03455 -0.02781   -0.03563     1.24208
+0.05         -0.01881 -0.01963   -0.01689     0.95830
+0.10         -0.01289 -0.01526   -0.01128     0.84430
+
+Tail asymmetry (|left quantile| / right quantile; >1 = heavier left tail):
+           left_q  right_q  |left|/right
+tail_prob                               
+0.01      -0.0345   0.0342        1.0101
+0.05      -0.0188   0.0170        1.1035
+0.10      -0.0129   0.0120        1.0723
+
+Hill tail index (top 5% = 232 obs):  left tail alpha = 2.92   right tail alpha = 2.73  (finite 4th moment requires alpha > 4)
+
+10 worst days:
+            log_ret     rv5  z=r/sqrt(rv5)  jump_ratio
+date                                                  
+2008-10-15 -0.09688 0.00172       -2.33635     0.30644
+2008-12-01 -0.09319 0.00136       -2.52883     0.54269
+2008-09-29 -0.07510 0.00200       -1.68137     0.31510
+2008-10-09 -0.07028 0.00176       -1.67671     0.00000
+2008-11-20 -0.06884 0.00252       -1.37070     0.00000
+2011-08-08 -0.06826 0.00106       -2.10152     0.21942
+2008-10-07 -0.06260 0.00091       -2.07779     0.00000
+2008-11-19 -0.06174 0.00117       -1.80336     0.03294
+2000-04-14 -0.06069 0.00108       -1.84989     0.00000
+2008-10-22 -0.05878 0.00144       -1.55088     0.06689
+
+================================================================================
+3. SERIAL DEPENDENCE, VOLATILITY CLUSTERING, PERSISTENCE
+================================================================================
+Autocorrelation and Ljung-Box tests:
+           acf_lag1  LB(10) Q  LB(10) p  LB(22) Q  LB(22) p
+series                                                     
+r          -0.07054     56.53 1.633e-08     125.6 1.647e-16
+|r|          0.2598      4538         0      8423         0
+r^2          0.2121      3768         0      7004         0
+sqrt(rv5)    0.8082 2.297e+04         0   4.2e+04         0
+log(rv5)     0.8175  2.39e+04         0 4.483e+04         0
+ARCH-LM test on returns, 5 lags: LM = 1065.5, p = 3.97e-228
+ARCH-LM test on returns, 10 lags: LM = 1220.8, p = 4.79e-256
+ADF(log_ret): stat = -16.69 (lag 17); crit 1%/5% = -3.43/-2.86 -> stationary
+ADF(log(rv5)): stat = -5.23 (lag 18); crit 1%/5% = -3.43/-2.86 -> stationary
+GPH fractional-integration estimate for log(rv5):  m=n^0.5: d=0.54 (se 0.08);  m=n^0.55: d=0.58 (se 0.06);  m=n^0.65: d=0.58 (se 0.04)
+GPH fractional-integration estimate for |r|:  m=n^0.5: d=0.55 (se 0.08);  m=n^0.55: d=0.55 (se 0.06);  m=n^0.65: d=0.56 (se 0.04)
+  -> persistent, LONG-MEMORY-LIKE volatility dynamics (d around 0.54-0.58; ADF still rejects a unit root). GPH is sensitive to bandwidth, structural breaks and regime changes, and some estimates exceed 0.5, so this is NOT proof of a stable stationary long-memory process. Multi-horizon (day/week/month) averages as in HAR are a natural way to capture such persistence.
+ACF of log(rv5) at lags 1/5/22/60/100: 0.818 / 0.714 / 0.581 / 0.472 / 0.394  (slow hyperbolic decay)
+
+================================================================================
+4. REALISED MEASURES: rv5, bv, JUMPS, AND HOW MUCH THEY EXPLAIN
+================================================================================
+mean(r^2) / mean(rv5) = 1.317  -> rv5 averages ~76% of the close-to-close squared return. This is CONSISTENT WITH rv5 covering only part of the close-to-close variance (e.g. trading hours only), but the gap is not necessarily overnight variance: the README does not say how rv5 treats non-trading hours.
+Median of r^2/rv5 = 0.610  (expected ~0.455 if r|rv ~ N(0, rv))
+
+Pearson correlations:
+      r^2   |r|   rv5    bv
+r^2 1.000 0.847 0.530 0.484
+|r| 0.847 1.000 0.516 0.472
+rv5 0.530 0.516 1.000 0.964
+bv  0.484 0.472 0.964 1.000
+Spearman correlations:
+      r^2   |r|   rv5    bv
+r^2 1.000 1.000 0.525 0.477
+|r| 1.000 1.000 0.525 0.477
+rv5 0.525 0.525 1.000 0.963
+bv  0.477 0.477 0.963 1.000
+log(r^2) on log(rv5): slope = 1.100, R^2 = 0.226
+
+Raw difference rv5 - bv: mean = 2.143e-05, share negative (rv5 < bv) = 16.9%
+Positive-part jump variation PROXY J = max(rv5 - bv, 0) (not a test-based jump identification): share of days with J = 0: 16.9%
+Jump ratio RJ = J/rv5: mean = 0.177, median = 0.134, 95th pct = 0.538, 99th = 0.726; share RJ>0.3: 20.3%
+corr(RJ_t, log rv5_t+1) = -0.027   corr(RJ_t, |r_t+1|) = -0.058
+corr(RJ_t, r_t) = 0.111   corr(RJ_t, |r_t|) = 0.173
+
+Standardised returns (raw r has std 0.0120, ex-kurt 8.2; Normal has q01/q05/q10 = -2.33/-1.64/-1.28):
+                                               std   skew  ex_kurt    q01    q05    q10
+standardisation                                                                        
+r_t / sqrt(rv5_t)  (ex-post, same day)       1.139  0.066   -0.238 -2.326 -1.758 -1.386
+r_t+1 / [rv5_t (daily)]_t  (ex-ante)         1.319 -0.657    4.085 -3.552 -2.178 -1.606
+r_t+1 / [5d mean of sqrt(rv5)]_t  (ex-ante)  1.243 -0.436    1.599 -3.344 -2.086 -1.561
+r_t+1 / [22d mean of sqrt(rv5)]_t  (ex-ante) 1.258 -0.574    2.660 -3.413 -2.082 -1.526
+r_t+1 / [avg of d/w/m]_t  (ex-ante)          1.221 -0.468    1.555 -3.203 -2.059 -1.544
+r_t+1 / [EWMA(0.94) of r^2]_t  (ex-ante)     1.043 -0.535    2.463 -2.859 -1.727 -1.284
+NOTE: the same-day (ex-post) standardisation r_t/sqrt(rv5_t) is only descriptive: rv5 and the close-to-close return need not cover the same period, and the value is unknown when forecasting. The ex-ante rows (previous-day information) are the ones relevant for VaR forecasting.
+
+================================================================================
+5. LEVERAGE EFFECT AND CALENDAR EFFECTS
+================================================================================
+corr(r_t, log rv5_t+1)           = -0.166
+corr(r_t, log rv5_t+1 - log rv5_t) = -0.107
+mean next-day sqrt(rv5) after r<0: 0.00949  after r>=0: 0.00777  ratio = 1.221
+std of next-day return after r<0: 0.01318  after r>=0: 0.01085
+After the worst 5% of days: mean next-day r = 0.00190, next-day std = 0.02261, next-day 5% quantile = -0.0347
+
+News-impact: mean HAR residual of log rv5_t+1 by decile of r_t (0 = worst returns; positive = next-day vol higher than past vol implies):
+       mean     se
+dec               
+0    0.2286 0.0264
+1    0.1548 0.0261
+2    0.0973 0.0256
+3    0.0780 0.0256
+4    0.0124 0.0259
+5    0.0315 0.0281
+6   -0.0350 0.0276
+7   -0.1439 0.0271
+8   -0.1964 0.0289
+9   -0.2272 0.0279
+
+Day-of-week:
+       n   mean_r   std_r  mean_abs_r  mean_sqrt_rv
+Mon  869 -0.00009 0.01301     0.00809       0.00818
+Tue  950  0.00050 0.01232     0.00832       0.00850
+Wed  956  0.00004 0.01171     0.00780       0.00872
+Thu  935  0.00037 0.01220     0.00817       0.00883
+Fri  930 -0.00016 0.01079     0.00754       0.00859
+Kruskal-Wallis on |r| across weekdays: H = 5.64, p = 0.228
+
+================================================================================
+6. TIME VARIATION, REGIMES AND SUB-SAMPLES
+================================================================================
+By calendar year:
+            n  ann_vol_r  ann_vol_rv5    skew  ex_kurt     q01     q05     q10  n(|r|>3%)
+date                                                                                     
+2000 250.0000     0.2209       0.1908 -0.0495   1.7550 -0.0352 -0.0220 -0.0166    11.0000
+2001 245.0000     0.2195       0.1825 -0.1227   1.6562 -0.0387 -0.0223 -0.0176     8.0000
+2002 251.0000     0.2599       0.2196  0.4593   0.8038 -0.0345 -0.0262 -0.0214    20.0000
+2003 250.0000     0.1742       0.1490 -0.1622   1.2920 -0.0281 -0.0151 -0.0124     6.0000
+2004 249.0000     0.1105       0.1020 -0.1284  -0.0779 -0.0154 -0.0123 -0.0097     0.0000
+2005 252.0000     0.1023       0.0915 -0.0288  -0.1645 -0.0148 -0.0101 -0.0085     0.0000
+2006 251.0000     0.0992       0.0919  0.0958   1.1722 -0.0164 -0.0103 -0.0067     0.0000
+2007 251.0000     0.1580       0.1412 -0.4921   1.3771 -0.0272 -0.0182 -0.0137     2.0000
+2008 253.0000     0.4002       0.3478  0.0198   3.6115 -0.0726 -0.0449 -0.0297    44.0000
+2009 252.0000     0.2700       0.2347 -0.0517   1.9210 -0.0469 -0.0281 -0.0209    21.0000
+2010 252.0000     0.1805       0.1611 -0.2043   1.9815 -0.0326 -0.0174 -0.0138     8.0000
+2011 252.0000     0.2327       0.2051 -0.5173   2.8237 -0.0455 -0.0247 -0.0182    13.0000
+2012 250.0000     0.1271       0.1225  0.0308   0.8547 -0.0199 -0.0124 -0.0089     0.0000
+2013 252.0000     0.1097       0.0982 -0.3740   1.4058 -0.0169 -0.0118 -0.0069     0.0000
+2014 252.0000     0.1132       0.0975 -0.4316   1.3127 -0.0208 -0.0123 -0.0081     0.0000
+2015 252.0000     0.1542       0.1397 -0.2402   1.9492 -0.0279 -0.0151 -0.0115     3.0000
+2016 252.0000     0.1304       0.1159 -0.4422   2.3683 -0.0244 -0.0128 -0.0092     1.0000
+2017 251.0000     0.0662       0.0551 -0.4813   2.9586 -0.0135 -0.0051 -0.0032     0.0000
+2018 123.0000     0.1663       0.1312 -1.0206   2.5852 -0.0353 -0.0209 -0.0126     2.0000
+
+Sub-samples:
+                                                  n     std     skew  ex_kurt      q01      q05      q10      min
+2000-2007 (dot-com + calm)               1999.00000 0.01118 -0.00639  2.86852 -0.03023 -0.01812 -0.01345 -0.06069
+2008-2009 (GFC)                           505.00000 0.02153 -0.06817  4.16443 -0.06257 -0.03446 -0.02341 -0.09688
+2010-2018 (recovery, 2011 & 2015 stress) 2136.00000 0.00933 -0.51712  4.68155 -0.02794 -0.01516 -0.01002 -0.06826
+Full sample                              4640.00000 0.01201 -0.20779  8.20876 -0.03455 -0.01881 -0.01289 -0.09688
+
+Violation rate of the FULL-SAMPLE unconditional quantile within each sub-sample (shows regime-dependence of a static VaR):
+  2000-2007 (dot-com + calm): 1%: 0.55%  5%: 4.60%  10%: 10.61%
+  2008-2009 (GFC): 1%: 4.95%  5%: 15.05%  10%: 20.99%
+  2010-2018 (recovery, 2011 & 2015 stress): 1%: 0.51%  5%: 3.00%  10%: 6.84%
+
+Ex-ante volatility regimes (22d vol percentile vs previous 1000 days); next-day return distribution:
+         n     std      q01      q05      q10
+reg                                          
+low   1965 0.00664 -0.01828 -0.01131 -0.00800
+mid    709 0.00957 -0.02886 -0.01499 -0.01037
+high   945 0.01853 -0.05400 -0.02984 -0.02075
+
+================================================================================
+7. PRELIMINARY HISTORICAL SIMULATION (BASELINE)
+================================================================================
+MAIN analysis: W=1000, forecasts 2004-02-12 -> 2018-06-27 (N=3618)
+ window  alpha    N  hits  expected   rate  Kupiec_p  Christoffersen_ind_p  P(hit|prev hit)
+   1000 0.0100 3618    56   36.1800 0.0155    0.0022                0.0002           0.1071
+   1000 0.0500 3618   177  180.9000 0.0489    0.7653                0.0004           0.1130
+   1000 0.1000 3618   303  361.8000 0.0837    0.0008                0.0000           0.1683
+
+ROBUSTNESS analysis: common sample 2008-02-05 -> 2018-06-27 (N=2618); not comparable with the main-analysis table
+ window  alpha    N  hits  expected   rate  Kupiec_p  Christoffersen_ind_p  P(hit|prev hit)
+    500 0.0100 2618    40   26.1800 0.0153    0.0118                0.0026           0.1000
+    500 0.0500 2618   138  130.9000 0.0527    0.5278                0.0003           0.1304
+    500 0.1000 2618   264  261.8000 0.1008    0.8862                0.0008           0.1635
+   1000 0.0100 2618    38   26.1800 0.0145    0.0296                0.0001           0.1316
+   1000 0.0500 2618   135  130.9000 0.0516    0.7145                0.0005           0.1259
+   1000 0.1000 2618   244  261.8000 0.0932    0.2413                0.0000           0.1803
+   1500 0.0100 2618    40   26.1800 0.0153    0.0118                0.0000           0.1750
+   1500 0.0500 2618   136  130.9000 0.0519    0.6494                0.0000           0.1471
+   1500 0.1000 2618   248  261.8000 0.0947    0.3648                0.0002           0.1660
+   2000 0.0100 2618    34   26.1800 0.0130    0.1420                0.0084           0.0882
+   2000 0.0500 2618   122  130.9000 0.0466    0.4197                0.0001           0.1311
+   2000 0.1000 2618   230  261.8000 0.0879    0.0348                0.0125           0.1348
+
+HS(W=1000) violations by year (main sample):
+      1%  5%  10%  days
+date                   
+2004   0   0    1   223
+2005   0   0    3   252
+2006   0   4    8   251
+2007  15  32   38   251
+2008  27  55   74   253
+2009   1  19   36   252
+2010   0   7   12   252
+2011   1   7   23   252
+2012   0   1    4   250
+2013   0   2   11   252
+2014   0   9   17   252
+2015   4  16   32   252
+2016   4  11   22   252
+2017   0   3    5   251
+2018   4  11   17   123
+
+================================================================================
+8. FEATURE CONSTRUCTION, SPECIFICATION CHECKS, PREDICTABILITY, TEST-SAMPLE POWER
+================================================================================
+Saved features.csv: 4619 rows (2000-02-03 -> 2018-06-27); first 21 days dropped for the 22-day averages; last row has y_next = NaN (forecast origin).
+Main model inputs: sv_d, sv_w, sv_m. ret_neg, sbv_d and the jump variables are kept only as descriptive evidence / future-research material (deliberately excluded from the main models).
+
+Spearman correlation of each feature (time t) with the next-day return and |return|:
+               y_next  |y_next|
+log_ret        -0.058    -0.103
+ret_neg        -0.066    -0.147
+abs_ret         0.019     0.155
+sv_d            0.025     0.416
+sv_w            0.021     0.429
+sv_m            0.011     0.391
+sv_w_B          0.021     0.427
+sv_m_B          0.013     0.389
+lv_d            0.025     0.416
+lv_w            0.021     0.427
+lv_m            0.013     0.389
+sbv_d           0.030     0.433
+jump_raw       -0.018     0.137
+jump_positive  -0.017     0.150
+jump_ratio     -0.027    -0.049
+
+VIF of the three-scale HAR predictors under alternative definitions (overlap is a built-in feature of HAR; high VIF is not a reason to drop weekly/monthly terms):
+               A: mean of sqrt(rv5)  B: sqrt of mean rv5  C: log of mean rv5
+daily                          4.83                 4.88                5.08
+weekly (5d)                    9.49                 9.33                9.63
+monthly (22d)                  5.25                 5.25                5.41
+corr(A weekly, B weekly) = 0.9983;  corr(A monthly, B monthly) = 0.9965
+
+ILLUSTRATIVE linear QR (train 2000-02-03-2009-12-30, n=2482; test 2010-01-04-2018-06-26, n=2135; single fixed split):
+                                    pinball1% (x1e4)  viol1%  pinball5% (x1e4)  viol5%  pinball10% (x1e4)  viol10%
+spec                                                                                                              
+A: daily only                                 2.8502  0.0075           10.3116  0.0445            16.7702   0.0843
+A: daily + weekly                             3.2158  0.0169           10.3265  0.0454            16.6922   0.0960
+A: daily + weekly + monthly (main)            3.2656  0.0192           10.3468  0.0496            16.7328   0.0932
+B: sqrt of mean variance (d/w/m)              3.2413  0.0201           10.3905  0.0492            16.7619   0.0885
+C: log-RV (d/w/m)                             5.3423  0.0623           12.5230  0.1101            17.9715   0.1386
+HS (W=1000), reference                        4.0465  0.0061           12.2695  0.0314            18.5436   0.0670
+Quantile-crossing days for the main spec on the test sample: 5 of 2135
+
+Predicting log rv5_t+1 (volatility is forecastable):
+                                          R2_in_sample  R2_OOS(2010+, train<2010)
+model                                                                            
+AR(1): lv_d                                      0.669                      0.705
+HAR: lv_d, lv_w, lv_m                            0.723                      0.741
+HAR + ret_neg + jump_ratio (descriptive)         0.748                      0.764
+
+Extended HAR coefficients (full sample, Newey-West t-stats, 10 lags):
+              coef  NW t-stat
+const       -0.846     -8.627
+lv_d         0.374     14.960
+lv_w         0.347     10.899
+lv_m         0.193      8.665
+ret_neg    -15.857    -12.084
+jump_ratio  -0.768    -13.783
+
+Forecast samples and expected violations:
+                         first_forecast     N  exp_viol_1%  exp_viol_5%  exp_viol_10%
+design                                                                               
+Main (W=1000)                2004-02-12  3618         36.2        180.9         361.8
+Robustness (W=500..2000)     2008-02-05  2618         26.2        130.9         261.8
+
+Exact power of the 5% Kupiec test:
+                     N  power vs true=1.5*alpha  power vs true=2*alpha
+design     alpha                                                      
+Main       0.01   3618                    0.783                  0.999
+           0.05   3618                    1.000                  1.000
+           0.10   3618                    1.000                  1.000
+Robustness 0.01   2618                    0.664                  0.990
+           0.05   2618                    0.999                  1.000
+           0.10   2618                    1.000                  1.000

@@ -1,0 +1,5 @@
+W=500: 2618 aligned forecasts per model, exact LP audits, GARCH likelihood/gradient and backtest checks passed.
+W=1000: 2618 aligned forecasts per model, exact LP audits, GARCH likelihood/gradient and backtest checks passed.
+W=1500: 2618 aligned forecasts per model, exact LP audits, GARCH likelihood/gradient and backtest checks passed.
+W=2000: 2618 aligned forecasts per model, exact LP audits, GARCH likelihood/gradient and backtest checks passed.
+PASS: 252 QR exact LP spot checks; 28 GARCH independent likelihood and gradient checks; all dates and backtests verified.

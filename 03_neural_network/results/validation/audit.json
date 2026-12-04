@@ -1,0 +1,11 @@
+{
+  "block_count": 280,
+  "all_scalers_recomputed": "PASS",
+  "all_block_dates": "PASS",
+  "all_seed_dates": "PASS",
+  "ensemble_recomputed": "PASS",
+  "all_loss_scores_recomputed": "PASS",
+  "classical_reference_exact_oos_dates": "PASS",
+  "shared_backtest_historical_integration": "PASS",
+  "formal_forecasting_run": false
+}

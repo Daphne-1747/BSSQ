@@ -1,0 +1,25 @@
+{
+  "completed_block_seed_tasks": 60,
+  "required_block_seed_tasks": 2500,
+  "full_OOS_complete": false,
+  "covered_unique_dates": 56,
+  "forecast_vectors": 1120,
+  "all_available_blocks_passed": true,
+  "matched_HAR_dates": 2618
+}
+{
+  "completed_block_seed_tasks": 2500,
+  "required_block_seed_tasks": 2500,
+  "full_OOS_complete": true,
+  "covered_unique_dates": 2618,
+  "forecast_vectors": 52360,
+  "all_available_blocks_passed": true,
+  "matched_HAR_dates": 2618
+}
+             blocks  max_abs_difference_bp  mean_abs_difference_bp  hit_disagreements
+model                                                                                
+LSTM-QR          15               3.438616                0.112303                  0
+LSTM-QR-L10      15              14.155078                0.334140                  0
+LSTM-QR-L22      15              12.358785                0.199062                  0
+MLP-QR           15               0.000143                0.000010                  0
+Compare exact dates and design; report numerical differences rather than assuming bitwise identity.

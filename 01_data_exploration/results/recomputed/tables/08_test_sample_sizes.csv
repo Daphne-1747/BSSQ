@@ -1,0 +1,3 @@
+design,first_forecast,N,exp_viol_1%,exp_viol_5%,exp_viol_10%
+Main (W=1000),2004-02-12,3618,36.18,180.9,361.8
+Robustness (W=500..2000),2008-02-05,2618,26.18,130.9,261.8

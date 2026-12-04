@@ -1,0 +1,6 @@
+{
+  "selected_lr": 0.001,
+  "minimum_score": 1.005889995629706,
+  "anchor": 10,
+  "rule": "prefer original .001 within 1% of minimum score, otherwise minimum"
+}

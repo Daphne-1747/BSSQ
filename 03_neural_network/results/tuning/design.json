@@ -1,0 +1,82 @@
+{
+  "original_design": {
+    "data_sha256": "277406a832c1418de30221396bd8dbf12a444c3f5430ad88c7cc75d7a7f573a3",
+    "start": "2007-01-03",
+    "end": "2008-02-04",
+    "lookbacks": [
+      5,
+      10,
+      22,
+      44
+    ],
+    "seeds": [
+      42,
+      123,
+      2026,
+      3407,
+      8888
+    ],
+    "cfg": {
+      "model": "LSTM",
+      "lookback": 22,
+      "hidden": 8,
+      "dense": 8,
+      "lr": 0.001,
+      "batch": 32,
+      "max_epochs": 100,
+      "patience": 10,
+      "min_delta": 0.0001,
+      "refit": true
+    },
+    "step": 21,
+    "window": 1000
+  },
+  "script_sha256": "38efbd5029e3d71e1a11bf1b4de9d5bbad41f5705ca07afb59ef4f30b73cd7e6",
+  "common_sha256": "7ad2b9b5b38add95da66c3af08399943647224df61b09f113ccdd67cc7be1c0e",
+  "evaluation_sha256": "48bf2bc2e79db8454c56671c839158a33bc6dc2970688bee3dcf200065398bb3",
+  "architectures": [
+    [
+      1,
+      8
+    ],
+    [
+      1,
+      16
+    ],
+    [
+      1,
+      32
+    ],
+    [
+      2,
+      8
+    ],
+    [
+      2,
+      16
+    ]
+  ],
+  "architecture_lookbacks": [
+    10,
+    22
+  ],
+  "learning_rates": [
+    0.001,
+    0.0003
+  ],
+  "lookbacks": [
+    5,
+    10,
+    22,
+    44
+  ],
+  "tolerance": 0.01,
+  "seeds": [
+    42,
+    123,
+    2026,
+    3407,
+    8888
+  ],
+  "rule": "architecture: smallest parameter count within 1% of best score across anchors, then score and deterministic tie-break; anchor: lowest score for selected architecture; LR: minimum score at anchor, prefer .001 within 1%; final L: shortest within 1%; five-seed ensemble before score; no OOS results used"
+}

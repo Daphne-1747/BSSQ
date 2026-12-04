@@ -1,54 +1,51 @@
 # SPY 次日 VaR 预测
 
-[项目盘点](PROJECT_STATUS.md) · [版本索引与回测命令](VERSIONS.md) · [研究报告](05-report/SPY_VaR_report.pdf) · [正式结果表](04-oos/main_table_W1000.csv)
+[英文报告（PDF）](05_report/SPY_VaR_report.pdf) · [英文源稿](05_report/Manuscript.md) · [14 项研究目标核对](docs/PROJECT_STATUS.md) · [版本记录](docs/VERSIONS.md) · [验收记录](docs/ACCEPTANCE.md)
 
-用 4,640 个 SPY 日度观测比较历史模拟、GARCH-t、线性 HAR 分位数回归、MLP 与 LSTM。正式样本外区间为 2008-02-05 至 2018-06-27，共 2,618 日。收益分位数采用小数单位，例外定义为当日实现报酬严格低于预测分位数。
+预测目标是下一个有观测的交易日的 SPY 对数收益率。每个目标日均以此前可得信息预测 1%、5%、10% 左尾分位数。固定正式期为 2008-02-05 至 2018-06-27，共 2,618 个日期。历史验证集只用于选模。
 
-## 版本与项目状态
+## 用已保存的逐日预测回测
 
-版本号是此次整理时建立的归档里程碑。各阶段以 Git 提交固定，代码与输出保留原来的文件名。可通过仓库提交历史查看各版本；最终版本索引见 VERSIONS.md。
-
-| 归档版本 | 已有证据 | 文件入口 |
-|---|---|---|
-| v0.1.0 | 清理后日数据、原始探索日志与特征、复算值及图表。两份特征表均为 4,619 × 16，索引与缺失位置相同，最大数值差 1.78 × 10⁻¹⁵ | 01-eda/ |
-| v0.2.0 | HS、GARCH-t、HAR-D、HAR-DW、HAR-DWM。W=500、1000、1500、2000，四个窗口共 180 行回测；含逐日原始/排序后预测、估计诊断及图 | 02-classical/ |
-| v0.3.0 | 2007-01-03 至 2008-02-04 的 274 日历史验证、有限搜索、13 组配置，共 910 份不同的区块–种子拟合（含首轮 280 份）。冻结主 LSTM 回看 5 日，五种子集成 | 03-selection/ |
-| v1.0.0 | MLP 与 LSTM L5/L10/L22，W=1000，每 21 个交易日重估。125 段 × 4 规格 × 5 种子，2,500 份区块与 52,360 个逐种子日预测。72 行正式回测含 8 个模型、3 个尾端和 3 个时期 | 04-oos/ |
-| v1.1.0 | 沿用原英文初稿章节，将冻结选模、神经网络、匹配频率的基准、危机期及全期比较写入报告 | 05-report/ |
-
-## 复现
-
-下载或克隆需要的版本，在仓库根目录运行以下命令。第一步逐件核对压缩包内的路径、字节数和 SHA-256，并恢复脚本需要的目录结构。已存在且内容不同的文件会触发报错。
+在项目根目录执行。建议使用 Python 3.12。回测程序要求一个尚未存在的输出目录。输出含四个传统窗口与正式比较各自的明细表和主表。`--verify` 对齐索引、指标、例外数及数值，与随附冻结表比较，绝对容差为 1e-12。
 
 ```sh
-python restore.py experiment
-cd experiment
-python -m pip install -r requirements_all.txt
-python audit_formal.py --reference formal_final --candidate local_full
+python -m pip install -r requirements-backtest.txt
+python -B 04_overall_evaluation/code/backtest_saved.py --out rerun_backtests --verify
 ```
 
-以上复核使用已保存的逐日预测，无需重新训练。训练环境见 environment_local.txt；如需从头独立训练，请指定新输出目录。
+## 项目目录
+
+| 目录 | 内容 |
+|---|---|
+| data | 原始输入 spy_data.csv。首列为观测日期，log_ret 为小数单位日对数收益，rv5 和 bv 为给定实现测度。文件有 4,640 行，始于 2000-01-04。原供应商、隔夜处理及节假日缺口未获独立确认。 |
+| 01_data_exploration | 探索脚本、原始特征与日志、重新生成的表图 |
+| 02_classical_models | HS、GARCH-t 和三种 HAR 模型，分四个滚动窗口保存每日预测和结果 |
+| 03_neural_network | 历史验证、架构与学习率选择、冻结配置、正式 MLP/LSTM 的逐种子预测及区块 |
+| 04_overall_evaluation | 共用检验定义、快速回测、区块审计、比较表和按日期合并的正式预测 |
+| 05_report | 论文、制图与排版程序、正文图和图 1–4 的历史原图 |
+| docs | 版本、历史清单、审计、运行证据及环境记录 |
+
+完整仓库包含中间训练结果和溯源材料。课程精简包保留 PDF、源稿、程序、输入、逐日预测、核对表和制图依赖。历史日志、训练区块、旧图和项目内部文档可在完整仓库查阅。
+
+## 从原始输入按阶段运行
+
+安装完整环境后执行所需阶段。冻结的历史代码校验输入和部分代码的字节指纹。入口会临时把原脚本按它们预期的相邻位置放置，并将输出写到指定的新目录。正式训练较耗时。
 
 ```sh
-python 04b_neural_forecasting.py --workers 4 --out independent_run
-python audit_formal.py --reference formal_final --candidate independent_run
+python -m pip install -r requirements.txt
+python run_experiment.py eda --out runs/eda
+python run_experiment.py classical --out runs/classical --workers 4
+python run_experiment.py validation --out runs/validation --workers 4
+python run_experiment.py tuning --validation runs/validation --out runs/tuning --workers 4
+python run_experiment.py design-check
+python run_experiment.py formal --out runs/formal --workers 4
 ```
 
-可在同一实验目录分别重算早期阶段：
+最后两条默认读取随包冻结的选模文件和传统 W1000 日预测。若要测试从头运行得到的上游文件，给两条命令显式传入 `--selection runs/tuning/frozen_selection.json --classical runs/classical/forecasts_W1000.csv`。设计检查会验证哈希和 2,618 个日期。完整仓库可用 `python run_experiment.py audit-blocks --out runs/block_audit` 核对 2,500 份训练记录、五种子均值及 60 份跨机参考。新一轮训练和图像输出可能因数值库版本发生微小差异。
 
 ```sh
-python 01_data_exploration.py --data spy_data.csv --out exploration_new
-python classical/02_classical_models.py --data spy_data.csv --output classical_new --workers 4
-python 03_neural_validation.py --out validation_new --workers 4
-python 03b_hyperparameter_selection.py --original validation_new --out tuning_new --workers 4
+python 05_report/code/make_report_figures.py --out runs/figures
+python 05_report/code/build_report.py --output runs/report.pdf
 ```
 
-历史验证信号用于选模。正式复跑读取原 tuning/frozen_selection.json。探索程序的早期 HS 示范有不同的起止日期，正式结论均取自冻结 OOS。每阶段 manifest.csv 同时列出包内文件名和检验和。各文件的模型命名与相对损失基准可能不同：经典阶段相对 HS，最终神经网络表相对每 21 日重估的 HAR-DWM-21d。
-
-## 已知边界与待办
-
-- 实验文件支持日期、窗口、标准化和结果的核对。全历史样本的探索曾用于研究设计；正式模型的历史选模在 OOS 开始前结束。
-- 当前独立跨机对照仅覆盖 60/2,500 份区块。3,360 个分位数的例外判定一致，预测值最大差 14.16 个基点。完整第二机器复训仍待完成。
-- 数据提供方对 rv5 原始单位、隔夜／调整处理及少数早期交易日缺口的说明尚缺。现有模型使用 sqrt(rv5)；数据仅覆盖 SPY，止于 2018-06-27。
-- GARCH 已有数值核对，尚缺独立软件包复算。损失差异按实际幅度报告，正式设计没有模型间损失显著性检验。
-- BV／跳跃项、非对称波动、ES、多资产和更晚时期属于可选扩展。正式结果已完成，最终定稿、提交以及作者确认仍待办理。
+第一条从数据和预测重绘五幅图。第二条读取 05_report 内的源稿和正式图排版。独立回测环境为 Windows Python 3.12.5、NumPy 2.3.5、pandas 2.2.3、SciPy 1.17.0。既有本机神经训练使用 PyTorch 2.10.0+cpu。正式 PDF 的逐字节复现使用 Python 3.12.4、Matplotlib 3.8.4、ReportLab 4.2.5。requirements.txt 汇集了各阶段依赖；各阶段原实测环境见 docs/environment。

@@ -1,0 +1,40 @@
+{
+  "selected_lookback": 5,
+  "minimum_score": 1.005889995629706,
+  "selection_rule": "shortest L within 1% of minimum ensemble relative pinball score",
+  "validation_start": "2007-01-03",
+  "validation_end": "2008-02-04",
+  "N": 274,
+  "seeds": [
+    42,
+    123,
+    2026,
+    3407,
+    8888
+  ],
+  "har_loss": [
+    0.0004427126909348359,
+    0.001366211144576614,
+    0.0020963136566046524
+  ],
+  "window": 1000,
+  "step": 21,
+  "config": {
+    "model": "LSTM",
+    "lookback": 22,
+    "hidden": 8,
+    "dense": 8,
+    "lr": 0.001,
+    "batch": 32,
+    "max_epochs": 100,
+    "patience": 10,
+    "min_delta": 0.0001,
+    "refit": true
+  },
+  "lookbacks": [
+    5,
+    10,
+    22,
+    44
+  ]
+}

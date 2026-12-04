@@ -1,0 +1,54 @@
+{
+  "raw_N": 4640,
+  "oos_N": 2618,
+  "first_oos_target": "2008-02-05",
+  "first_oos_origin": "2008-02-04",
+  "first_oos_training_labels": [
+    "2004-02-12",
+    "2008-02-04"
+  ],
+  "index_scaler_HAR_identity": "PASS",
+  "future_mutation_invariance": "PASS",
+  "pinball_vs_evaluation": "PASS",
+  "MLP": {
+    "parameter_count": 115,
+    "best_epoch": 25,
+    "selection_epochs": 35,
+    "fit_seconds": 1.467830125999967,
+    "first_train_loss": 0.25581181049346924,
+    "last_train_loss": 0.24509558081626892,
+    "best_validation_loss": 0.17467860877513885,
+    "first_validation_loss": 0.199735626578331,
+    "ordered_and_batch_independent": "PASS",
+    "scaler_mean": [
+      0.0065253693440979876,
+      0.006542057407950709,
+      0.0065886696568069805
+    ],
+    "scaler_sd": [
+      0.0025065593763687463,
+      0.0021522710450123735,
+      0.001986457457492729
+    ]
+  },
+  "LSTM": {
+    "parameter_count": 451,
+    "best_epoch": 25,
+    "selection_epochs": 35,
+    "fit_seconds": 4.310421856999994,
+    "first_train_loss": 0.2604619264602661,
+    "last_train_loss": 0.2443176656961441,
+    "best_validation_loss": 0.17653869092464447,
+    "first_validation_loss": 0.20157380402088165,
+    "ordered_and_batch_independent": "PASS",
+    "scaler_mean": [
+      0.006609044112663789
+    ],
+    "scaler_sd": [
+      0.0025704006254929725
+    ]
+  },
+  "misaligned_dates_rejected": "PASS",
+  "torch_version": "2.10.0+cpu",
+  "device": "CPU"
+}

@@ -1,0 +1,74 @@
+{
+  "frozen_selection_sha256": "ba3f8d04ac20a2b419ae07aaa56c32913e00d9580d6ed2a52e7b4a104b6dfe78",
+  "data_sha256": "277406a832c1418de30221396bd8dbf12a444c3f5430ad88c7cc75d7a7f573a3",
+  "classical_sha256": "a7dec3323676c5c35413363abe9005821aaa89d863daba909f265d8ea2913960",
+  "formal_script_sha256": "2cc71df422a7f8d3cf714acd2f5542e415d463264836ff0ca7fd0b19c9599c68",
+  "common_sha256": "7ad2b9b5b38add95da66c3af08399943647224df61b09f113ccdd67cc7be1c0e",
+  "models": {
+    "MLP-QR": {
+      "model": "MLP",
+      "lookback": 22,
+      "hidden": 8,
+      "dense": 8,
+      "lr": 0.001,
+      "batch": 32,
+      "max_epochs": 100,
+      "patience": 10,
+      "min_delta": 0.0001,
+      "refit": true,
+      "layers": 1
+    },
+    "LSTM-QR": {
+      "model": "LSTM",
+      "lookback": 5,
+      "hidden": 8,
+      "dense": 8,
+      "lr": 0.001,
+      "batch": 32,
+      "max_epochs": 100,
+      "patience": 10,
+      "min_delta": 0.0001,
+      "refit": true,
+      "layers": 1
+    },
+    "LSTM-QR-L10": {
+      "model": "LSTM",
+      "lookback": 10,
+      "hidden": 8,
+      "dense": 8,
+      "lr": 0.001,
+      "batch": 32,
+      "max_epochs": 100,
+      "patience": 10,
+      "min_delta": 0.0001,
+      "refit": true,
+      "layers": 1
+    },
+    "LSTM-QR-L22": {
+      "model": "LSTM",
+      "lookback": 22,
+      "hidden": 8,
+      "dense": 8,
+      "lr": 0.001,
+      "batch": 32,
+      "max_epochs": 100,
+      "patience": 10,
+      "min_delta": 0.0001,
+      "refit": true,
+      "layers": 1
+    }
+  },
+  "oos_start": "2008-02-05",
+  "oos_end": "2018-06-27",
+  "oos_N": 2618,
+  "window": 1000,
+  "step": 21,
+  "seeds": [
+    42,
+    123,
+    2026,
+    3407,
+    8888
+  ],
+  "matched_benchmark": "HAR-DWM-21d"
+}

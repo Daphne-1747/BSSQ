@@ -1,0 +1,26 @@
+{
+  "selected": {
+    "config": "L10_D1_H8_LR0.0010",
+    "L": 10,
+    "layers": 1,
+    "hidden": 8,
+    "lr": 0.001,
+    "parameters": 451,
+    "N": 274,
+    "blocks": 14,
+    "seeds": 5,
+    "loss_01": 0.0004574182371831314,
+    "loss_05": 0.0013481071216906166,
+    "loss_10": 0.0020915012389472573,
+    "hits_01": 14,
+    "hits_05": 27,
+    "hits_10": 35,
+    "score": 1.005889995629706,
+    "seed_sd": 0.006477930865342275,
+    "median_best_epoch": 21.0,
+    "max_epoch_count": 0,
+    "median_fit_seconds": 2.8165959575000272
+  },
+  "minimum_score": 1.003101289325862,
+  "rule": "smallest parameter count among rows within 1% of minimum score, then lowest score"
+}
