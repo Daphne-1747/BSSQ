@@ -1,7 +1,0 @@
--r requirements-backtest.txt
-torch==2.10.0
-numba==0.65.1
-matplotlib==3.10.8
-seaborn==0.13.2
-Pillow>=10,<13
-reportlab>=4.2,<5

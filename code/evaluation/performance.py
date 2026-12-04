@@ -1,0 +1,199 @@
+"""Rebuild full and period-specific VaR tables and plotting inputs from frozen forecasts."""
+import json
+import sys
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+from scipy.special import xlogy
+from scipy.stats import chi2
+
+ROOT = Path(__file__).resolve().parents[2]
+OUT = ROOT / "results/evaluation"
+sys.path.insert(0, str(ROOT / "code/backtesting"))
+from backtest_saved import CLASSICAL_MODELS, FORMAL_MODELS, load_forecasts, load_returns
+from evaluation import ALPHAS, PERIODS, WINDOWS, check_design
+
+CLASSICAL = ROOT / "results/classical"
+FORMAL = ROOT / "results/backtesting/formal"
+NEURAL = ROOT / "results/neural/formal"
+PLOT = OUT / "plotting_data"
+NAMES = {"HAR-QR": "HAR-DWM", "LSTM-QR": "LSTM-L5",
+         "LSTM-QR-L10": "LSTM-L10", "LSTM-QR-L22": "LSTM-L22"}
+ORDER = ["HS", "GARCH-t", "HAR-D", "HAR-DW", "HAR-DWM", "HAR-DWM-21d",
+         "MLP-QR", "LSTM-L5", "LSTM-L10", "LSTM-L22"]
+NN_MODELS = ("MLP-QR", "LSTM-QR", "LSTM-QR-L10", "LSTM-QR-L22")
+SEEDS = (42, 123, 2026, 3407, 8888)
+EXPECTED_N = {"full": 2618, "GFC-related stress": 482, "Post-GFC": 2136}
+TOL = 1e-12
+
+
+def score(y, q, alpha):
+    residual = y - q
+    return residual * (alpha - (residual < 0).astype(float))
+
+
+def coverage(hits, alpha):
+    """Independent count-matrix likelihood; CC conditions on the first hit in each span."""
+    counts = np.bincount(hits, minlength=2)
+    probabilities = np.array([1 - alpha, alpha])
+    hit_rate = counts[1] / counts.sum()
+    # Subtract log likelihoods in the archive's order to preserve near-unit UC p-values.
+    log_ratio = (xlogy(counts, [1 - hit_rate, hit_rate]).sum()
+                 - xlogy(counts, probabilities).sum())
+    transitions = np.bincount(2 * hits[:-1] + hits[1:], minlength=4).reshape(2, 2)
+    denominators = transitions.sum(axis=1, keepdims=True)
+    estimated = np.divide(transitions, denominators, out=np.zeros((2, 2)),
+                          where=denominators != 0)
+    markov_ratio = xlogy(transitions, estimated / probabilities).sum()
+    return chi2.sf(max(0, 2 * log_ratio), 1), chi2.sf(max(0, 2 * markov_ratio), 2)
+
+
+def summary(y, q, alpha):
+    h = (y < q).astype(int)
+    uc, cc = coverage(h, alpha)
+    return dict(n=len(h), mean_pinball=score(y, q, alpha).mean(), actual_hits=h.sum(),
+                expected_hits=alpha * len(h), failure_rate=h.mean(), uc_p=uc, cc_p=cc)
+
+
+def tabulate(y, forecasts):
+    records = []
+    for period, span in {"full": (None, None), **PERIODS}.items():
+        ys = y.loc[slice(*span)]
+        if len(ys) != EXPECTED_N[period]:
+            raise ValueError(f"Unexpected date count in {period}")
+        for (name, alpha), q in forecasts.items():
+            qs = q.loc[slice(*span)]
+            check_design(qs.index, ys.index)
+            records.append(dict(period=period, source_model=name, alpha=alpha,
+                                **summary(ys.to_numpy(), qs.to_numpy(), alpha)))
+    return pd.DataFrame(records)
+
+
+def verify_official(rows, reference):
+    fields = {"n": "N", "actual_hits": "hits", "expected_hits": "expected",
+              "failure_rate": "rate", "mean_pinball": "mean_pinball", "uc_p": "p_uc",
+              "cc_p": "p_cc"}
+    keys = ["period", "model", "alpha"]
+    expected = pd.read_csv(reference, float_precision="round_trip").set_index(keys).sort_index()
+    observed = rows.rename(columns={"source_model": "model"}).set_index(keys).sort_index()
+    pd.testing.assert_index_equal(observed.index, expected.index)
+    errors = {}
+    for field, old_field in fields.items():
+        delta = np.abs(observed[field] - expected[old_field])
+        errors[field] = float(delta.max())
+        np.testing.assert_allclose(observed[field], expected[old_field], rtol=0, atol=TOL)
+    return errors
+
+
+def display_name(source):
+    return NAMES.get(source, source)
+
+
+def verify_forecast_copies(first, second):
+    error = 0.
+    for key in first.keys() & second.keys():
+        np.testing.assert_allclose(first[key], second[key], atol=TOL, rtol=0)
+        error = max(error, float(np.max(abs(first[key] - second[key]))))
+    return error
+
+
+def seed_results(y, ensemble):
+    raw = pd.read_csv(NEURAL / "seed_forecasts_W1000.csv", header=[0, 1, 2], index_col=0)
+    raw.index = pd.to_datetime(raw.index, format="%Y-%m-%d")
+    check_design(raw.index, y.index)
+    raw.columns = pd.MultiIndex.from_tuples([(m, int(s), float(a)) for m, s, a in raw.columns])
+    expected = {(m, s, a) for m in NN_MODELS for s in SEEDS for a in ALPHAS}
+    if set(raw.columns) != expected or not raw.columns.is_unique or not np.isfinite(raw).all().all():
+        raise ValueError("Invalid model/seed/tail combinations or nonfinite seed predictions")
+    rows = []
+    max_error = 0.
+    for m in NN_MODELS:
+        for a in ALPHAS:
+            q = raw.loc[:, [(m, s, a) for s in SEEDS]]
+            predictions = q.mean(axis=1)
+            max_error = max(max_error, float((predictions - ensemble[(m, a)]).abs().max()))
+            np.testing.assert_allclose(predictions, ensemble[(m, a)], rtol=0, atol=TOL)
+            for seed in SEEDS:
+                loss = score(y, q[(m, seed, a)], a)
+                rows.append((display_name(m), a, str(seed), loss.mean() * 10000))
+            loss = score(y, ensemble[(m, a)], a)
+            rows.append((display_name(m), a, "ensemble", loss.mean() * 10000))
+    pd.DataFrame(rows, columns=["model", "alpha", "seed", "mean_pinball_x10000"]).to_csv(
+        PLOT / "seed_stability.csv", index=False)
+    return max_error
+
+
+def run():
+    y = load_returns(ROOT / "results/data/spy_data.csv")
+    PLOT.mkdir(parents=True, exist_ok=True)
+    official_checks = {}
+    window_tables = []
+    for w in WINDOWS:
+        directory = CLASSICAL / f"W{w}"
+        columns = load_forecasts(directory / f"forecasts_W{w}.csv", y.index, CLASSICAL_MODELS)
+        rows = tabulate(y, columns)
+        official_checks[f"classical_W{w}"] = verify_official(rows, directory / f"backtests_W{w}.csv")
+        rows["window"] = w
+        window_tables.append(rows)
+        if w == 1000:
+            classical = columns
+    windows = pd.concat(window_tables, ignore_index=True)
+    windows["model"] = windows.source_model.map(display_name)
+    windows["mean_pinball_x10000"] = windows.mean_pinball * 10000
+    windows.drop(columns="source_model").to_csv(PLOT / "classical_windows.csv", index=False)
+
+    formal = load_forecasts(FORMAL / "combined_forecasts_W1000.csv", y.index, FORMAL_MODELS)
+    official_checks["formal_W1000"] = verify_official(tabulate(y, formal), FORMAL / "backtests_W1000.csv")
+    neural = load_forecasts(NEURAL / "neural_forecasts_W1000.csv", y.index, NN_MODELS)
+    matched = load_forecasts(FORMAL / "har_dwm_21d_W1000_oos.csv", y.index, ("HAR-DWM-21d",))
+    copy_checks = {name: verify_forecast_copies(formal, data)
+                   for name, data in (("classical", classical), ("neural", neural), ("matched", matched))}
+    copy_checks["five_seed_mean"] = seed_results(y, formal)
+    forecasts = {**classical, **formal}
+    if len(forecasts) != len(ORDER) * len(ALPHAS):
+        raise ValueError("Combined daily table must have 30 unique model/alpha columns")
+    rows = tabulate(y, forecasts)
+    rows["model"] = pd.Categorical(rows.source_model.map(display_name), ORDER, ordered=True)
+    rows["panel"] = rows.alpha.map({.01: "A", .05: "B", .10: "C"})
+    rows["updating_frequency"] = np.where(rows.model.isin(ORDER[:5]), "Daily", "21-day")
+    rows["mean_pinball_x10000"] = rows.mean_pinball * 10000
+    rows["lowest_loss"] = rows.mean_pinball.eq(rows.groupby(["period", "alpha"]).mean_pinball.transform("min"))
+    rows["uc_nonrejection_5pct"] = rows.uc_p >= .05
+    rows["cc_nonrejection_5pct"] = rows.cc_p >= .05
+    fields = ["period", "panel", "alpha", "model", "n", "mean_pinball", "mean_pinball_x10000",
+              "actual_hits", "expected_hits", "failure_rate", "uc_p", "cc_p", "updating_frequency",
+              "lowest_loss", "uc_nonrejection_5pct", "cc_nonrejection_5pct"]
+    rows = rows[fields].sort_values(["period", "alpha", "model"])
+    rows[rows.period == "full"].to_csv(OUT / "full_sample_performance_table.csv", index=False)
+    rows[rows.period != "full"].to_csv(OUT / "market_regime_performance_table.csv", index=False)
+    rows[rows.model.isin(ORDER[-3:])].to_csv(PLOT / "lookback_performance.csv", index=False)
+
+    daily = []
+    for (name, alpha), q in forecasts.items():
+        loss = score(y, q, alpha)
+        frame = pd.DataFrame(dict(model=display_name(name), alpha=alpha, realized_return=y,
+                                  forecast_quantile=q, hit=(y < q).astype(int), pinball=loss,
+                                  rolling60_pinball_x10000=10000 * loss.rolling(60, min_periods=60).mean()))
+        daily.append(frame.rename_axis("date").reset_index())
+    daily = pd.concat(daily, ignore_index=True)
+    if daily.duplicated(["date", "model", "alpha"]).any() or len(daily) != 78540:
+        raise ValueError("Invalid daily model/date/quantile grid")
+    daily.to_csv(PLOT / "daily_forecasts_hits_losses.csv.gz", index=False,
+                 compression={"method": "gzip", "mtime": 0})
+    audit = dict(oos_dates=len(y), first=str(y.index[0].date()), last=str(y.index[-1].date()),
+                 main_unique_model_date_alpha=len(daily), missing_or_nonfinite_forecasts=0,
+                 duplicate_model_date_alpha=0, all_forecasts_match_raw_return_dates=True,
+                 all_models_use_same_raw_returns=True, classical_window_count=len(WINDOWS),
+                 period_counts=EXPECTED_N, official_reference_tolerance=TOL,
+                 official_max_absolute_errors=official_checks, forecast_source_max_absolute_errors=copy_checks,
+                 cc_convention="Conditional on first indicator within each period; N-1 transitions.",
+                 hit_convention="Strict realized return < forecast quantile; return units are decimal.",
+                 rolling_convention="Trailing 60 observed target days including current; first 59 blank.",
+                 source_precedence="Formal W1000 for eight models; classical W1000 adds HAR-D and HAR-DW.")
+    (OUT / "performance_audit.json").write_text(json.dumps(audit, indent=2) + "\n", encoding="utf-8")
+    print(rows.loc[rows.lowest_loss, ["period", "alpha", "model", "mean_pinball_x10000"]].to_string(index=False))
+
+
+if __name__ == "__main__":
+    run()

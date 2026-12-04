@@ -1,51 +1,61 @@
-# SPY 次日 VaR 预测
+# SPY 一步 VaR 模型比较 · 核校第五版
 
-[英文报告（PDF）](05_report/SPY_VaR_report.pdf) · [英文源稿](05_report/Manuscript.md) · [14 项研究目标核对](docs/PROJECT_STATUS.md) · [版本记录](docs/VERSIONS.md) · [验收记录](docs/ACCEPTANCE.md)
+[论文 PDF](results/report/Manuscript_v5_checked.pdf) · [可编辑 Word](results/report/Manuscript_v5_checked.docx) · [文献核查](results/report/Manuscript_v5_citation_audit.md) · [完整回测表](results/evaluation/dq_results_v5.csv)
 
-预测目标是下一个有观测的交易日的 SPY 对数收益率。每个目标日均以此前可得信息预测 1%、5%、10% 左尾分位数。固定正式期为 2008-02-05 至 2018-06-27，共 2,618 个日期。历史验证集只用于选模。
+基于 submission/academic-v1.2（1fbc462）及第五版新增分析。研究在 2008-02-05 至 2018-06-27 的 2,618 个共同目标日比较十种规格，预测 1%、5%、10% 的下一交易日收益分位数。损失比较采用平均 pinball loss。突破率、UC、CC 和两阶滞后 DQ 用于校准诊断。五个主要规格的 15 项 DQ 检验进行 Holm 校正。
 
-## 用已保存的逐日预测回测
+## 从报告找到代码和数据
 
-在项目根目录执行。建议使用 Python 3.12。回测程序要求一个尚未存在的输出目录。输出含四个传统窗口与正式比较各自的明细表和主表。`--verify` 对齐索引、指标、例外数及数值，与随附冻结表比较，绝对容差为 1e-12。
+| 报告内容 | 代码 | 对应输入或结果 |
+|---|---|---|
+| SPY 收益、RV5、BV 与探索性统计 | [exploration](code/exploration/) | [原始输入](results/data/spy_data.csv)、[探索结果](results/exploration/) |
+| HS、GARCH-t、HAR-D/DW/DWM，四种滚动窗口 | [classical](code/classical/) | [按窗口归档的预测、GARCH 参数、HAR 系数及交叉记录](results/classical/) |
+| MLP 与 LSTM-L5/L10/L22，历史验证、调参与五种子训练 | [neural](code/neural/) | [验证、选参与正式训练结果](results/neural/) |
+| 匹配频率的 HAR、共同日期、逐日分位数及 UC/CC | [backtesting](code/backtesting/) | [正式预测与模型比较表](results/backtesting/formal/) |
+| 平均损失、命中、危机分段、DQ、滚动敏感性 | [evaluation](code/evaluation/) | [主结果及绘图数据](results/evaluation/) |
+| GARCH 跨实现校验、HAR 刷新间隔、危机输入范围 | [diagnostics](code/diagnostics/) | [逐日诊断与汇总](results/diagnostics/) |
+| 定稿、表格、流程图、神经网络结构图 | [report](code/report/) | [论文及报告图件](results/report/) |
 
-```sh
-python -m pip install -r requirements-backtest.txt
-python -B 04_overall_evaluation/code/backtest_saved.py --out rerun_backtests --verify
-```
+GARCH、HS 和 HAR 沿用同一个滚动估计程序。MLP 和 LSTM 共用训练、早停、种子与输出层代码。两组程序都保留原来的模型比较口径。训练区块保存在模型结果下，用于复核种子集成和跨环境核验。原始数据有 4,640 条记录。
 
-## 项目目录
+## 使用已有预测复算第五版
 
-| 目录 | 内容 |
-|---|---|
-| data | 原始输入 spy_data.csv。首列为观测日期，log_ret 为小数单位日对数收益，rv5 和 bv 为给定实现测度。文件有 4,640 行，始于 2000-01-04。原供应商、隔夜处理及节假日缺口未获独立确认。 |
-| 01_data_exploration | 探索脚本、原始特征与日志、重新生成的表图 |
-| 02_classical_models | HS、GARCH-t 和三种 HAR 模型，分四个滚动窗口保存每日预测和结果 |
-| 03_neural_network | 历史验证、架构与学习率选择、冻结配置、正式 MLP/LSTM 的逐种子预测及区块 |
-| 04_overall_evaluation | 共用检验定义、快速回测、区块审计、比较表和按日期合并的正式预测 |
-| 05_report | 论文、制图与排版程序、正文图和图 1–4 的历史原图 |
-| docs | 版本、历史清单、审计、运行证据及环境记录 |
+以下命令从仓库根目录执行。数值再评估可使用 Python 3.12。报告制图和校核所用的较轻环境见 [评估依赖](code/requirements-evaluation.txt)。正式神经网络重估环境见 [训练依赖](code/requirements.txt)。建议两套依赖分别安装在独立虚拟环境中。
 
-完整仓库包含中间训练结果和溯源材料。课程精简包保留 PDF、源稿、程序、输入、逐日预测、核对表和制图依赖。历史日志、训练区块、旧图和项目内部文档可在完整仓库查阅。
+1. 核验原有逐日预测与覆盖回测（输出到一个新目录）：
 
-## 从原始输入按阶段运行
+       python code/backtesting/backtest_saved.py --out runs/coverage --verify
+       python code/evaluation/dq_v5.py --verify
 
-安装完整环境后执行所需阶段。冻结的历史代码校验输入和部分代码的字节指纹。入口会临时把原脚本按它们预期的相邻位置放置，并将输出写到指定的新目录。正式训练较耗时。
+2. 从冻结的预测、实际收益、种子及分期数据重建损失与 DQ 结果：
 
-```sh
-python -m pip install -r requirements.txt
-python run_experiment.py eda --out runs/eda
-python run_experiment.py classical --out runs/classical --workers 4
-python run_experiment.py validation --out runs/validation --workers 4
-python run_experiment.py tuning --validation runs/validation --out runs/tuning --workers 4
-python run_experiment.py design-check
-python run_experiment.py formal --out runs/formal --workers 4
-```
+       python code/evaluation/performance.py
+       python code/evaluation/performance_checks.py
+       python code/evaluation/dq_v5.py
 
-最后两条默认读取随包冻结的选模文件和传统 W1000 日预测。若要测试从头运行得到的上游文件，给两条命令显式传入 `--selection runs/tuning/frozen_selection.json --classical runs/classical/forecasts_W1000.csv`。设计检查会验证哈希和 2,618 个日期。完整仓库可用 `python run_experiment.py audit-blocks --out runs/block_audit` 核对 2,500 份训练记录、五种子均值及 60 份跨机参考。新一轮训练和图像输出可能因数值库版本发生微小差异。
+   这些脚本写入 results/evaluation。DQ 的完整评估日期为 2,618 个，使用两个滞后后有效响应数为 2,616。CSV 包含三十个模型与尾部组合；补充规格只列原始 DQ 概率。
 
-```sh
-python 05_report/code/make_report_figures.py --out runs/figures
-python 05_report/code/build_report.py --output runs/report.pdf
-```
+3. 再生成评估图与诊断：
 
-第一条从数据和预测重绘五幅图。第二条读取 05_report 内的源稿和正式图排版。独立回测环境为 Windows Python 3.12.5、NumPy 2.3.5、pandas 2.2.3、SciPy 1.17.0。既有本机神经训练使用 PyTorch 2.10.0+cpu。正式 PDF 的逐字节复现使用 Python 3.12.4、Matplotlib 3.8.4、ReportLab 4.2.5。requirements.txt 汇集了各阶段依赖；各阶段原实测环境见 docs/environment。
+       python code/evaluation/figures.py
+       python code/diagnostics/diagnostics.py
+       python code/diagnostics/garch_formula_check.py
+       python code/diagnostics/build_figures.py
+
+   附录中的独立 GARCH 重估另用 python code/diagnostics/garch_implementation_check.py；其实现版本为 arch 7.2.0。
+
+4. 使用仓库中的结果与图件生成报告（需 Pandoc；导出 PDF 还需 Windows、Word 及 pywin32）：
+
+       python code/report/build_report.py --out runs/report --pdf
+
+## 从原始数据重新估计
+
+    python code/run_experiment.py eda --out runs/eda
+    python code/run_experiment.py classical --out runs/classical --workers 4
+    python code/run_experiment.py validation --out runs/validation --workers 4
+    python code/run_experiment.py tuning --validation runs/validation --out runs/tuning --workers 4
+    python code/run_experiment.py design-check
+    python code/run_experiment.py formal --out runs/formal --workers 4
+    python code/run_experiment.py audit-blocks --out runs/block_audit
+
+训练入口将共同定义和冻结的模型脚本放进临时运行目录，保留训练时使用的代码指纹和导入方式。design-check 和 formal 默认读取随库选参文件与主窗口经典预测；使用 --selection 和 --classical 可以指向新一轮的输出。不同依赖版本、字体与 Word 版本可能影响重估的数值尾数或 PDF 分页。

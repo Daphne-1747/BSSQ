@@ -1,0 +1,551 @@
+# One-day-ahead Value-at-Risk forecasting for SPY
+
+## Abstract
+
+Can a neural network forecast next-day SPY tail risk more accurately than a linear model of daily, weekly and monthly realized volatility? Across 2,618 out-of-sample dates, the linear HAR benchmark had lower mean pinball loss than every neural specification at all three tails when both were refitted every 21 trading days. Two-lag dynamic quantile tests rejected conditional calibration for all five principal specifications at 1% after adjustment across 15 model–tail tests. Daily–weekly HAR had the lowest loss among models meeting the UC and CC screens at 1%, 5% and 10%. The joint three-tail validation rule selected a five-day history for the primary LSTM. Fourteen of its 30 full-period 1% breaches occurred during the 482 crisis dates, against six for matched HAR. With only 4.82 breaches expected per model in this subperiod, their timing and concentration are more informative than a ranking of crisis-period losses.
+
+## 1. Forecast question and choice of benchmarks
+
+A one-day risk limit must address two questions: how far the threshold lies from tomorrow’s return, and how often losses cross it. VaR leaves losses beyond the threshold unspecified and can violate subadditivity across portfolios (Artzner et al., 1999). In a volatile market, breaches can also cluster even if the decade-wide count looks reasonable (Christoffersen, 1998). These considerations determine the comparisons in this study.
+
+Historical simulation and GARCH-t establish how much can be learned from daily returns alone. Intraday variation supplies a more direct measure of changing volatility (Andersen & Bollerslev, 1998). Nested HAR models then test the incremental contribution of weekly and monthly volatility, as motivated by Corsi et al. (2012) and Haugom et al. (2016). Four rolling windows on identical dates distinguish estimation-history effects from changes in market conditions. Finally, the matched HAR–MLP comparison holds inputs and refit dates fixed to compare the fitted nonlinear and linear mappings under common inputs. Comparing an LSTM with HAR additionally tests how the volatility history is represented.
+
+
+
+## 2. Data exploration and model methodology
+
+![Figure 1. Study design. Classical specifications refit daily. The matched HAR benchmark and neural networks refit every 21 trading observations.](../../results/report/figures/v5_workflow.png){width=6.18in}
+
+### 2.1 Data exploration and forecast target
+
+The supplied series tracks SPY, the exchange-traded fund on the S&P 500. The supplied daily SPY dataset (spy_data.csv) contains 4,640 unique dated observations from 4 January 2000 to 27 June 2018. The columns are daily log return (log_ret), the five-minute realized measure (rv5) and bipower variation (bv). RV5 comes directly from the supplied rv5 column. The five-minute construction below is its working measurement convention. Full-sample exploratory distributions and specification comparisons informed the design. Historical model selection preceded the common forecast period, but the overall design benefited from hindsight. The forecast horizon is the next recorded trading observation. For price $P_t$ and intraday log returns $r_{t,j}$, the conventional definitions motivating our transformations are
+
+$$r_t=\log(P_t/P_{t-1}),\qquad RV5_t=\sum_j r_{t,j}^2,\qquad s_t=\sqrt{RV5_t}.$$
+
+$$BV_t\ \approx\ (\pi/2)\sum_{j=2}^{M_t}|r_{t,j}|\,|r_{t,j-1}|.$$
+
+The analysis treats the supplied rv5 column as a realized variance. The square root of the sample mean RV5 is 1.05%, similar in scale to the 1.20% standard deviation of the returns. This supports using the square root of the supplied measure as a daily volatility input. Table 1 gives the original measurement scales. BV measures continuous variation under the assumptions of Barndorff-Nielsen and Shephard (2004). The positive part of RV5 minus BV would be a jump proxy; the frozen models use only $s_t$ to compare time aggregation and model form with a common volatility measure. RV5 and BV have a full-sample correlation of 0.964. Their incremental forecasting value requires a separate comparison.
+
+
+| Series | Mean | Median | SD | Minimum | Maximum | Skewness | Kurtosis |
+|---|---:|---:|---:|---:|---:|---:|---:|
+{{summary}}
+
+Table 1. Distribution of the three recorded series, 2000–2018.
+
+
+*Each row has 4,640 observations. Skewness and non-excess kurtosis are dimensionless. A Gaussian distribution has kurtosis 3.*
+
+![Figure 2. Daily SPY returns and realized volatility. Shading identifies the crisis-related evaluation period.](../../results/report/figures/figure-1.png){width=6.18in}
+
+
+
+The empirical unconditional 1% return quantile is −3.455%, compared with −2.781% for a normal distribution fitted to the same returns. The normal approximation understates the loss magnitude at this deep tail by comparison with the empirical quantile. At 5%, the empirical and Gaussian thresholds are −1.881% and −1.963%, respectively. Thus even the direction of a distributional error can change with the tail. A fitted unconditional Student distribution has 2.55 degrees of freedom. The GARCH model estimates its own innovation degrees of freedom after accounting for volatility dynamics.
+
+![Figure 3. Distribution and serial dependence. The return Q–Q plot exposes tail departures; the autocorrelations distinguish persistence in the scale of returns from predictability of their sign.](../../results/report/figures/figure-2.png){width=6.18in}
+
+The Jarque–Bera statistic compares sample skewness and kurtosis with their Gaussian values of zero and three (Jarque & Bera, 1987). For daily returns it equals 13,060.9 (nominal $p<0.001$). The 1% empirical quantile and the Q–Q plot show where that departure matters for downside risk. The Ljung–Box test assesses whether all autocorrelations through a specified lag are zero (Ljung & Box, 1978). Through lag 10 its statistic is 56.53 for returns (nominal $p<0.001$) and 4,538 for absolute returns (nominal $p<0.001$). The lag-one correlations, −0.071 and 0.260 respectively, show the difference in magnitude. Engle’s (1982) ARCH-LM test asks whether lagged squared shocks help predict the current squared shock. Its five-lag statistic is 1,065.5 ($p<0.001$), consistent with clustering in return variance.
+
+Log RV5 remains strongly autocorrelated at 5, 22 and 100 days (0.714, 0.581 and 0.394). The low-frequency log-periodogram estimator of Geweke and Porter-Hudak (1983) gives fractional integration estimates of 0.54, 0.58 and 0.58 for log RV5 with bandwidths $\lfloor n^{0.50}\rfloor$, $\lfloor n^{0.55}\rfloor$ and $\lfloor n^{0.65}\rfloor$. These estimates motivate predictors that average volatility over several horizons. They lie near or above the covariance-stationarity boundary of 0.5, and occasional structural breaks can produce similar persistence in absolute stock returns (Granger & Hyung, 2004).
+
+Daily, weekly and monthly volatility have Spearman correlations of 0.416, 0.429 and 0.391 with next-day absolute returns. Because the averages share observations, adding one horizon at a time tests its incremental forecast value.
+
+Glosten et al. (1993) document different volatility responses to negative and positive innovations in equity returns. The SPY series also exhibits a directional asymmetry. Average next-day realized volatility is 0.949% after a negative return and 0.777% otherwise. This is a leverage-like association, without a causal interpretation. Return standard deviation is 2.153% during calendar 2008–09 and 0.933% during 2010–18. The contrast motivates a separate crisis assessment. These calendar-year descriptions use the full historical data. The formal evaluation starts in February 2008.
+
+For information $\mathcal{F}_t$ available at the forecast origin, the forecast target is $q_{\alpha,t+1}=Q_\alpha(r_{t+1}\mid\mathcal{F}_t)$. Under a continuous conditional distribution, $\Pr(r_{t+1}\leq q_{\alpha,t+1}\mid\mathcal{F}_t)=\alpha$. Thus a forecast of −3% means that a return below −3% is the event being predicted. A breach occurs when the realized return is strictly below its dated threshold.
+
+
+
+### 2.2 Established methods and model motivation
+
+**Historical simulation (HS).** Hendricks (1996, p. 43) estimates VaR from ranked historical losses. Here the forecast is the linearly interpolated empirical $\alpha$-quantile of $r_{t-W+1},\ldots,r_t$. Each observation has equal weight. A window of 500 supplies only about five observations in its 1% tail. A long window supplies more extremes, but can retain calmer observations long after volatility has risen. The GFC period provides a direct check of that trade-off.
+
+**GARCH(1,1)-t.** Volatility clustering in Figure 3 motivates the conditional-variance recursion of Bollerslev (1986); heavy tails motivate standardized Student innovations. Angelidis et al. (2004) study the practical consequences of GARCH specifications and window length for VaR. The fitted model is
+
+$$r_t=\mu+\sqrt{h_t}z_t,\quad h_t=\omega+a(r_{t-1}-\mu)^2+bh_{t-1},\quad z_t\sim \sqrt{(\nu-2)/\nu}\,t_\nu.$$
+
+The one-day forecast is $\hat\mu+\sqrt{\hat h_{t+1}}\sqrt{(\hat\nu-2)/\hat\nu}\,T^{-1}_{\hat\nu}(\alpha)$. The factor standardizes the innovation to unit variance for $\nu>2$. With $a+b<1$, shock effects decay geometrically. The model can be highly persistent while treating equal-size positive and negative shocks symmetrically. Its conditional variance and innovation law both affect tail accuracy.
+
+**HAR quantile regression.** Following the multiscale logic of Corsi (2009) and the day-ahead quantile model of Haugom et al. (2016) and the realized-volatility QRHAR benchmark evaluated by Meng and Taylor (2018, §3.3.2), define $s_t^{(k)}=k^{-1}\sum_{j=0}^{k-1}s_{t-j}$ for $k=1,5,22$. The average is taken after the square root of each daily RV5. For each tail the fitted model is
+
+$$\hat q_{\alpha,t+1}=\hat\beta_{0,\alpha}+\hat\beta_{d,\alpha}s_t^{(1)}+\hat\beta_{w,\alpha}s_t^{(5)}+\hat\beta_{m,\alpha}s_t^{(22)}.$$
+
+HAR-D uses the daily term alone. HAR-DW adds the weekly term, and HAR-DWM adds the monthly term. They are nested because setting an added coefficient to zero recovers the preceding specification. Coefficients minimize rolling quantile loss (Koenker & Bassett, 1978). This predicts the conditional *return* quantile directly. At each date, the three separately estimated return quantiles are sorted in ascending order and assigned to the 1%, 5% and 10% tails. At the main window, 0, 3 and 7 dates required sorting for HAR-D, DW and DWM, respectively. At 1%, sorting changed DW loss from 3.4730 to 3.4733 and DWM loss from 3.4714 to 3.4441 on the reporting scale. Part of the observed monthly increment at this tail therefore reflects post-processing. The matched HAR-DWM-21d uses the same volatility features as HAR-DWM and refits its coefficients on the neural schedule. All input features continue to update daily.
+
+
+
+### 2.3 Neural quantile models
+
+Taylor (2000) estimated return quantiles with a neural network, and Chronopoulos et al. (2024) applied deep quantile regression to VaR. Two related approaches help locate the present specification. CAViaR updates a conditional quantile recursively using past quantiles and observed market information (Engle & Manganelli, 2004). The SPY networks share its direct quantile objective, but take observed volatility as input and issue each forecast without feeding back yesterday’s predicted quantile. Vo (2026) compares four forecast horizons and tunes lookback as a hyperparameter. The SPY comparison evaluates alternative lookbacks at a fixed one-day horizon. Wang et al. (2024) combine quantile regression with a Mogrifier recurrent network for VaR and use generated tail scenarios for expected shortfall. The SPY design asks a narrower question: can a nonlinear response to the three HAR features, or an ordered history of daily volatility, improve on the matched linear quantile regression?
+
+The **HAR-MLP-QR** receives the vector of daily, five-day and 22-day volatility summaries defined in Section 2.2. After standardizing each feature, it computes $h=\operatorname{ReLU}(Wx+b)$ with 16 hidden units, then three affine output scores. It therefore changes the fitted response to the same inputs available to HAR-DWM-21d. The **RV-LSTM-QR** instead reads $x_1,\ldots,x_L$, the standardized values of $s_{t-L+1},\ldots,s_t$, from oldest to newest. For L22, the two 22-day representations cover the same dates. The ordered sequence retains within-month timing that the three HAR summaries discard. For example, interchanging two daily observations in the earliest week of a 22-day window leaves all three HAR features unchanged while altering the sequence.
+
+![Figure 4. Sequence-to-quantile architecture. Each time step receives one standardized daily volatility. The cell and hidden states pass to the next position.](../../results/report/figures/v5_lstm.png){width=6.18in}
+
+At position $j$, let $a_{k,j}=W_k x_j+U_k h_{j-1}+b_k$ for $k\in\{i,f,g,o\}$, where $b_k$ combines the two implementation biases and $\sigma$ denotes the logistic function. The eight-unit network builds on the LSTM of Hochreiter and Schmidhuber (1997) and incorporates the forget gate described by Gers et al. (2000). Its gate and state updates are
+
+$$i_j=\sigma(a_{i,j}),\qquad f_j=\sigma(a_{f,j}),\qquad g_j=\tanh(a_{g,j}),\qquad o_j=\sigma(a_{o,j}).$$
+
+$$c_j=f_j\odot c_{j-1}+i_j\odot g_j,\qquad h_j=o_j\odot\tanh(c_j).$$
+
+Products are elementwise. Both states start at zero for every sequence. The final hidden state $h_L$ passes through an eight-unit ReLU layer and an affine map to the three output scores. Thus a longer lookback adds observed inputs while preserving the number of fitted weights.
+
+Let $z_1,z_2,z_3$ be the scores from either architecture, and let $S(z)=\log(1+\exp z)$. Moon et al. (2021) jointly estimate noncrossing quantiles using coefficient constraints. Here, two positive softplus gaps impose order,
+
+$$\hat q_{.10}=z_3,\qquad \hat q_{.05}=\hat q_{.10}-S(z_2),\qquad \hat q_{.01}=\hat q_{.05}-S(z_1).$$
+
+The training objective for a batch of $B$ observations is
+
+$$\mathcal L=\frac{1}{B}\sum_{i=1}^{B}\sum_{\alpha\in\{.01,.05,.10\}}\rho_\alpha(y_i-\hat q_{\alpha,i}),\qquad \rho_\alpha(u)=\max\{\alpha u,(\alpha-1)u\}.$$
+
+Here $y_i=100r_i$ is in percentage points. At the 1% tail, a realized return below the forecast incurs 0.99 times the absolute error, whereas a return above it incurs 0.01 times the error. The loss weights the three quantile objectives equally. Forecasts return to decimal units for evaluation. Averaging seed forecasts separately at each quantile preserves their ordering.
+
+
+
+
+
+| Specification | Forecast input | Estimation and update |
+|---|---|---|
+| HS | Rolling returns | Empirical quantile with linear interpolation, daily |
+| GARCH-t | Rolling returns | GARCH(1,1), Student innovations, persistence cap 0.9999, daily |
+| HAR-D / DW / DWM | Daily volatility, adding 5- and 22-day averages successively | Separate quantile regressions, daily |
+| HAR-DWM-21d | Three HAR features updated daily | Same linear model, 1,000 labels, refit every 21 observations |
+
+Table 2. Parameter settings of the compared methods. Panel A. Classical models.
+
+
+
+| Setting | HAR-MLP-QR | RV-LSTM-QR |
+|---|---|---|
+| Inputs at origin $t$ | Three standardized HAR features | One standardized daily volatility at each of $L$ positions |
+| Network | 3 → 16 ReLU → 3 scores | 1 → LSTM(8) → 8 ReLU → 3 scores |
+| Trainable parameters | 115 | 451 for each $L$ |
+| Lookback used out of sample | 22 days underlying the summaries | 5 primary, 10 and 22 for sensitivity |
+| Optimizer and batch | Adam, learning rate 0.001, shuffled batches of 32 | Same |
+| Epoch selection at each refit | Up to 100 epochs, patience 10, minimum validation-loss reduction 0.0001 | Same |
+| Rolling estimation | 900 fitting labels, 100 subsequent stopping labels, fresh fit on all 1,000 for the chosen epoch count | Same |
+| Initialization and ensemble | Seeds 42, 123, 2026, 3407 and 8888, equal forecast weights | Same |
+| Computation per fit | CPU, float32, deterministic PyTorch operations, one intra-op and one inter-op thread | Same |
+
+Table 3. Parameter settings of the compared methods. Panel B. Neural models.
+
+
+Adam adapts the step for each parameter using running estimates of the first and second gradient moments (Kingma & Ba, 2015). The fit standardizes each HAR feature separately. For the LSTM it estimates one mean and standard deviation across the distinct volatility dates covered by the training sequences, counting each date once. Both scalers are recomputed on the 1,000-label refit sample. The output biases are initialized from empirical training quantiles and their gaps. At each epoch the code shuffles complete training examples, retaining chronological order within each sequence.
+
+
+| History (trading days) | Mean relative loss | Within 1% of minimum | Use |
+|---|---:|---|---|
+{{selection}}
+
+Table 4. Historical lookback selection on 274 targets, 3 January 2007–4 February 2008.
+
+
+Each candidate score averages three tail-specific loss ratios against matched HAR after first averaging the five forecasts at each date and tail. Thus 1.00 denotes parity on this score. The calibration compared depth–width pairs (1,8), (1,16), (1,32), (2,8) and (2,16) at lengths 10 and 22, selected the smallest parameter count within 1% of the best score, and broke size ties by score. This chose (1,8) at the ten-day anchor. At that anchor 0.001 scored 1.005890 and 0.0003 scored 1.012906. The rule retained 0.001 if within 1% of the minimum. Finally, the shortest history within 1% of the minimum among 5, 10, 22 and 44 was five days (cutoff 1.015949). Reusing identical fits yielded 13 distinct configurations across 14 blocks and five seeds, or 910 block–seed combinations. The 274 historical targets served all three choices. The 2,618 formal evaluation targets first entered after selection.
+
+
+
+### 2.4 Rolling-window experiment
+
+
+| Specification | History and refitting | Forecast input |
+|---|---|---|
+| Common OOS | 5 Feb 2008 – 27 Jun 2018 | 2,618 daily targets |
+| GFC-related stress | 5 Feb 2008 – 31 Dec 2009 | 482 targets |
+| Post-GFC | 4 Jan 2010 – 27 Jun 2018 | 2,136 targets |
+| HS, GARCH-t | Last $W$ returns, daily refit | Returns through the forecast origin |
+| HAR-D, HAR-DW, HAR-DWM | Last $W$ labels, daily refit | Latest available daily, weekly and/or monthly volatility |
+| HAR-DWM-21d, MLP-QR | 1,000 labels, refit every 21 observations | Daily updates to the same three HAR features |
+| LSTM-L5/L10/L22 | 1,000 labels, refit every 21 observations | Latest sequence of 5, 10 or 22 daily volatilities |
+
+Table 5. Forecast timing and data available at estimation.
+
+
+All specifications issue one forecast per observed trading day. The main comparison uses $W=1{,}000$ on 2,618 dates, 5 February 2008 through 27 June 2018. The daily classical models also use $W=500$, 1,500 and 2,000 on exactly those dates. For a target $t+1$, the latest available training label is $r_t$. In a HAR training pair that label is matched with features through $t-1$, whereas the forecast for $r_{t+1}$ uses features through $t$. Feature warm-up observations do not count toward the 1,000 labels.
+
+Re-estimation frequency can change a benchmark’s relative performance even when forecasts are issued every day. Audrino and Chassot (2024, §4.3, p. 14) estimate HAR and HAR-VIX daily on rolling windows of 630 observations. Their machine-learning models use fixed training, validation and test periods. Kılıç (2026, pp. 14–15 and Appendix A.1, p. 55) instead uses yearly parameter updates across models, including a ten-year rolling scheme for the S&P 500, and compares yearly with quarterly updates on the extended predictor set. Both studies forecast realized volatility. For the present return-quantile task, the 21-observation update is a computational design choice. It yields 125 scheduled fits per seed and architecture. Comparing the networks with HAR-DWM-21d holds the estimation window, target dates and update frequency fixed. Comparing daily HAR-DWM with HAR-DWM-21d isolates the effect of updating the same regression more often. Every model still receives fresh predictors at each daily forecast origin.
+
+Implementation, elapsed time and the additional HAR update-frequency comparison are documented in Appendix D.
+
+The GARCH likelihood uses returns in percentage points for numerical conditioning, with a window-local variance backcast, an upper persistence bound of 0.9999 and innovation degrees of freedom constrained to [2.05, 200]. The median fitted GARCH innovation degrees of freedom is 5.89 at the primary window, compared with 2.55 for the unconditional fit. Quantile regressions use a warm start with a linear-programming fallback. Predictions return to decimal return units before scoring. The evaluation uses the archived formal forecasts.
+
+### 2.5 Forecast evaluation and VaR backtesting
+
+#### 2.5.1 Quantile forecast accuracy
+
+Let $u_t=r_t-\hat q_{\alpha,t}$ and $\rho_\alpha(u)=u(\alpha-\mathbf{1}\{u<0\})$. Mean pinball loss uses the average of these scores over identical target dates. Its asymmetric penalties target the conditional return quantile (Gneiting et al., 2023). Tables scale the mean by 10,000. Differences describe the magnitude and direction of observed forecast errors.
+
+#### 2.5.2 Unconditional and conditional coverage
+
+A breach occurs when the realized return lies strictly below the forecast. With $I_t=\mathbf{1}\{u_t<0\}$, the violation rate is $\sum_t I_t/N$ and the nominal count is $N\alpha$. Kupiec (1995) tests the nominal frequency using all dates. Christoffersen (1998) jointly evaluates nominal coverage and first-order independence using transitions wholly within each evaluation period.
+
+#### 2.5.3 Dynamic quantile test
+
+For the out-of-sample diagnostic of Engle and Manganelli (2004, §5), set $H_t=I_t-\alpha$ and $X_t=(1,H_{t-1},H_{t-2})$. The full-sample backtest omits the first two targets from the response and retains their hits as lagged instruments. Stack the remaining 2,616 hits into $H$ and the corresponding rows into $X$. Under the conditional calibration null the three instrument moments are zero. For the issued forecasts we use the full-rank, three-moment statistic with the following asymptotic reference distribution
+
+$$DQ=\frac{H^\top X(X^\top X)^{-1}X^\top H}{\alpha(1-\alpha)}\ \overset{a}{\sim}\ \chi^2_3.$$
+
+The intercept tests mean calibration jointly with the two lagged-hit restrictions. A rejection can reflect a frequency discrepancy, dependence, or both. The estimated-model asymptotics in Theorem 5 assume growing estimation and evaluation samples. The fixed rolling window makes the reference distribution an approximation here. Sparse 1% hits limit power and can impair the finite-sample chi-square approximation. We report raw probabilities and apply Holm (1979) across the five principal specifications at three tails. Other full-sample specifications are supplementary. Crisis-period backtests report counts and coverage diagnostics.
+
+## 3. Empirical results and comparative discussion
+
+### 3.1 Classical model performance
+
+A 1,000-day historical window produces a mean 1% loss of 5.758 on the displayed scale. Allowing conditional volatility in GARCH-t reduces this to 3.564. Nevertheless GARCH-t records 41 exceptions against 26.18 expected. It also has too many exceptions at 5% and 10%, and its UC and CC tests reject at all three tails. Estimating a time-varying scale can improve quantile loss while still understating how often thresholds will be breached. At 5% HS has 135 breaches against 130.90 expected, yet its CC test rejects ($p=0.0023$); the timing of its breaches carries information beyond the count.
+
+Table 6 puts every classical and neural model on the same dates. At 1%, matched HAR and daily HAR-DWM have losses of 3.44402382 and 3.44411662 before table rounding. Both reject conditional coverage ($p=0.0114$). At that tail, the tests reject neither coverage null for HAR-D, HAR-DW, the MLP or any of the three LSTMs. At 5% and 10%, every specification except HS and GARCH-t has both coverage p-values at or above 0.05. These outcomes describe the observed hit sequences. Ranking the models by their p-values would discard the sizes of forecast errors.
+
+![Figure 5. Classical thresholds during the stress period. Markers identify realized returns below the corresponding daily forecast.](../../results/report/figures/figure-3.png){width=6.18in}
+
+
+
+
+| Model | 1% | 5% | 10% |
+| --- | --- | --- | --- |
+{{loss}}
+
+Table 6. Mean pinball loss on 2,618 common target dates (×10,000).
+
+
+Bold marks the lowest observed loss at each tail. Coverage results appear in Appendix C.
+
+![Figure 6. Full-period loss on the same 2,618 dates. Stars mark the lowest loss and daggers the lowest loss with neither coverage null rejected.](../../results/diagnostics/figures/pinball_by_tail.png){width=6.18in}
+
+Appendix C gives the underlying p-values, failure rates and expected counts.
+
+
+
+### 3.2 Incremental value of heterogeneous volatility
+
+| Window | Weekly 1% | Weekly 5% | Weekly 10% | Monthly 1% | Monthly 5% | Monthly 10% |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+{{ablation}}
+
+Table 7. Percentage reduction in mean quantile loss from adding a horizon.
+
+
+*The denominator is the loss of the preceding nested model; a positive number is an improvement.*
+
+Adding weekly volatility reduces loss at every combination of window and tail. At $W=1{,}000$, it reduces the daily-only model’s 1% loss by 5.66%. The incremental monthly term reduces that loss by a further 0.84%, but raises the 5% and 10% losses by 0.74% and 0.20%. The contrast is consistent with persistence at weekly horizons in Figure 3 and the overlap among the three HAR inputs. The sorted DWM forecasts have lower observed loss at the deepest quantile; a reduction in mean loss need not improve coverage. These ablations describe observed loss differences on the common dates.
+
+### 3.3 Rolling-window sensitivity
+
+A shorter estimation history reacts more quickly to a new volatility level; a longer history supplies more observations in a rare tail. HS has its lowest crisis-period loss at $W=500$ at all three tails. GARCH-t has its lowest crisis-period loss at $W=500$ at 1% but $W=2{,}000$ at 5% and 10%. In the Post-GFC period its descriptive minimum moves to $W=1{,}000$ at every tail. These are comparisons at common dates. Choosing the best window after seeing a period would use information unavailable at the forecast origin. Figure 16 shows the five daily models. Appendix B gives the losses for all four windows and identifies each model’s minimizing window at each tail.
+
+![Figure 7. One-percent loss by rolling window and evaluation period for three classical specifications. The vertical scale varies by model.](../../results/report/figures/figure-4.png){width=6.18in}
+
+
+
+### 3.4 Neural versus classical performance
+
+At 1%, LSTM-L5 (4.124) improves on HS (5.758) but trails GARCH-t (3.564), every HAR variant and the MLP. It also has lower loss than the two longer LSTMs. Among the five classical daily models, HS is the only one it beats at each of the three tails. L22 is the closest sequence comparison in historical span: HAR reduces those 22 observations to three averages, whereas L22 receives the ordered observations themselves.
+
+When inputs and updating frequency are matched, MLP-QR increases loss relative to HAR-DWM-21d by 8.92%, 0.87% and 0.34% across the three tails. For LSTM-L5 the increases are 19.76%, 7.06% and 4.36%. Feeding the LSTM a full 22-day history still leaves its 1% loss at 4.191, compared with 3.444 for matched HAR. These contrasts offer little practical reason to prefer the neural mapping on the observed average losses. Section 3.5 examines the breach sequences for these forecasts.
+
+![Figure 8. The selected LSTM and frequency-matched HAR at 1% during the crisis period. Dots mark the 14 LSTM breaches.](../../results/report/figures/figure-5.png){width=6.18in}
+
+
+
+![Figure 9. Daily returns and one-day thresholds from the five principal specifications on all 2,618 dates. The three panels use signed returns in percent; the marked observations are breaches of the matched HAR forecast. Figure 12 gives the model-specific dates.](../../results/evaluation/figures/fig06_full_sample_var_forecasts.png){width=6.18in}
+
+![Figure 10. Five- and ten-percent one-day return thresholds for matched HAR, MLP and the selected LSTM over the full sample. All three update their parameters every 21 observations.](../../results/diagnostics/figures/matched_var.png){width=6.18in}
+
+
+
+### 3.5 Dynamic quantile backtesting results
+
+All five principal models reject the joint DQ null at 1% after adjustment. The MLP recorded 27 breaches against 26.18 expected. Its UC and CC tests did not reject, yet its adjusted DQ probability was 0.0010. Agreement with the nominal count therefore leaves open whether the timing of breaches is consistent with the selected moments. With so few breaches, the asymptotic probabilities warrant caution.
+
+HS and GARCH-t reject at each tail. At 5% the selected LSTM also rejects (adjusted p = 0.0421) although its UC and CC tests do not. At 10% its raw p = 0.0498 becomes 0.2489 after adjustment. Matched HAR and MLP show no adjusted rejection at 5% or 10%. These results identify discrepancies against the specified information set; they cannot identify a particular economic mechanism.
+
+
+| Model | Tail | DQ | Raw p | Holm p |
+| --- | --- | --- | --- | --- |
+{{dq_primary}}
+
+Table 8. Full-period DQ tests for the five principal models.
+
+
+Each statistic uses 2,616 evaluable hits and three degrees of freedom. Holm adjustment covers the 15 rows. Appendix C also reports supplementary specifications.
+
+### 3.6 Crisis and post-crisis subperiods
+
+Appendix A reports losses and coverage for two calendar subperiods, from 5 February 2008 through 31 December 2009 and from the first trading day of 2010 through 27 June 2018. The split describes performance around the financial crisis and supplies no test of a structural break.
+
+During the 482 crisis dates, LSTM-L5 breached its 1% threshold 14 times (2.90%), compared with six breaches for matched HAR and eight for the MLP. Only 4.82 breaches were expected per model. LSTM-L5 rejects both crisis-period coverage nulls (UC $p=0.0006$, CC $p=0.0055$). Over the 2,136 post-crisis dates it recorded 16 breaches against 21.36 expected, and conditional coverage still rejects ($p=0.0089$). The scarcity of deep-tail observations limits the precision of crisis-period inference.
+
+![Figure 11. The five principal 1% forecasts during 5 February 2008–31 December 2009. The hit strip locates the dates on which each forecast was breached.](../../results/evaluation/figures/fig07_gfc_var_forecasts.png){width=6.18in}
+
+![Figure 12. Target dates on which realized SPY returns breached each model’s forecast. Marks on adjacent dates indicate clustered breaches.](../../results/evaluation/figures/fig08_violation_timeline.png){width=6.18in}
+
+
+
+#### 3.6.1 Do inputs outside the training range coincide with 1% breaches?
+
+At each 21-day block origin b, the 1,000 final-refit targets run from b−1,000 through b−1. The union of their five-lag inputs contains 1,004 unique daily volatility observations, from b−1,005 through b−2. For each new target t, the diagnostic compares its five observed inputs (t−5 through t−1) with the minimum and maximum over those 1,004 observations. A positive affine standardization preserves this comparison. The range stays fixed within the block. The latest input can therefore lie outside the range even on the first forecast date.
+
+During the 482-day GFC period, at least one lag exceeded the refit maximum on 25 dates (5.19%). No date had a lag below the refit minimum. All 25 dates fell in two blocks between 19 September and 31 October 2008. At the 1%, 5% and 10% tails, the LSTM recorded 5, 7 and 8 exceptions on those 25 dates, versus 9, 29 and 59 on the other 457. Matched HAR recorded 0, 0 and 4 on the flagged dates and 6, 28 and 50 on the others. Thus the LSTM’s 1% exception rate reached 20.0% on flagged dates versus 1.97% elsewhere, and five of its 14 GFC exceptions coincided with flagged dates. The remaining nine occurred within the observed range. The nominal expected count on flagged dates is 0.25, and adjacent five-day sequences overlap. These counts describe two forecast blocks within the same crisis and cannot identify a causal effect of extrapolation.
+
+Using only the latest daily input flags ten dates (2.07%) and captures two of the LSTM’s 14 GFC 1% exceptions. Using the narrower initial 900-target epoch-selection range flags 50 dates on any lag and 22 on the latest lag. The 1,000-target final-refit range above corresponds to the fitted model that generated the forecasts. The largest daily input was 1.97 times the block training maximum.
+
+![Figure 13. Actual cumulative breaches minus the nominal cumulative count. A positive deviation means breaches have accumulated faster than expected.](../../results/diagnostics/figures/cumulative_breaches.png){width=6.18in}
+
+### 3.7 Overall comparative discussion
+
+For a user seeking low realized loss, the strongest evidence in this experiment favors access to multiscale volatility information. The weekly term consistently helps the daily regression. At the deepest tail the lowest measured average loss and the coverage criteria identify different models. Daily HAR-DW has the lowest 1% loss among models for which both coverage tests do not reject at the 5% level. It also has the lowest overall loss at 5% and 10%. These loss rankings describe the observed dates.
+
+![Figure 14. Trailing 60-observation mean pinball losses. Each value summarizes only the preceding 60 target dates including the plotted date. The curves describe when models accumulated loss; they are not significance bands.](../../results/evaluation/figures/fig09_rolling_pinball_loss.png){width=6.18in}
+
+The matched HAR–MLP contrast holds predictors and refit dates fixed. The matched HAR–LSTM contrast also changes the representation and sometimes the span of the input. The modest increase in fitted flexibility therefore has different interpretations across the two experiments. No neural specification achieves a smaller full-period loss than matched HAR at any of the three tails. Matched HAR has the lowest descriptive loss within this comparison. Its 1% DQ rejection qualifies its use for extreme-tail calibration. A five-seed ensemble reduces sensitivity to initialization, but the five forecasts for a date all face the same realized return and cannot be counted as independent OOS observations.
+
+## 4. Conclusion and potential improvements
+
+**At 1%,** HAR-DWM-21d has the lowest loss (3.4440), while daily HAR-DW is lowest among specifications for which neither coverage null rejects (3.4733).
+
+**At 5%,** daily HAR-DW leads under both criteria, with loss 12.2640 and 130 breaches against 130.90 expected.
+
+**At 10%,** daily HAR-DW again leads under both criteria, with loss 20.2872 and 266 breaches against 261.80 expected.
+
+At the same 21-day refit frequency, all twelve neural-minus-HAR mean loss differences were positive. At 1%, all five principal models showed a discrepancy in the joint DQ moments. At 5% and 10%, matched HAR combined lower observed loss than the neural alternatives with no adjusted rejection in this diagnostic. Among the five daily classical models, historical simulation was the only one the selected LSTM-L5 outperformed at 1%.
+
+One asset through June 2018 and a short historical validation period limit generalization. RV5 is treated as intraday variance; the vendor, price-adjustment convention and overnight component are unverified. Full-sample exploration informed the design. The cross-environment check covers 60 block–seed fits. GARCH-t’s 1% undercoverage is compatible with symmetric innovations, a highly persistent fitted variance, or both: 917 of 2,618 estimates are at or near the persistence cap. This design does not identify their separate contributions. Re-estimating the model in an independent package produced closely matching thresholds (Appendix D).
+
+A follow-up could compare RV5 with BV and the positive part of RV5 minus BV under the same forecast protocol, alongside asymmetric responses to negative returns. Expected shortfall would address the size of losses beyond VaR. Testing additional assets and later stress episodes would probe portability. Incremental neural fine-tuning and alternative sequence encoders would require a new, separately frozen experiment. The present results provide a linear benchmark for those extensions.
+
+# References
+
+Andersen, T. G., & Bollerslev, T. (1998). Answering the Skeptics: Yes, Standard Volatility Models do Provide Accurate Forecasts. International Economic Review, 39(4), 885–905. <https://doi.org/10.2307/2527343>
+
+Angelidis, T., Benos, A., & Degiannakis, S. (2004). The use of GARCH models in VaR estimation. Statistical Methodology, 1(1-2), 105–128. <https://doi.org/10.1016/j.stamet.2004.08.004>
+
+Artzner, P., Delbaen, F., Eber, J.-M., & Heath, D. (1999). Coherent Measures of Risk. Mathematical Finance, 9(3), 203–228. <https://doi.org/10.1111/1467-9965.00068>
+
+Audrino, F., & Chassot, J. (2024). HARd to beat: The overlooked impact of rolling windows in the era of machine learning. arXiv:2406.08041. <https://doi.org/10.48550/arXiv.2406.08041>
+
+Barndorff-Nielsen, O. E., & Shephard, N. (2004). Power and Bipower Variation with Stochastic Volatility and Jumps. Journal of Financial Econometrics, 2(1), 1–37. <https://doi.org/10.1093/jjfinec/nbh001>
+
+Bollerslev, T. (1986). Generalized autoregressive conditional heteroskedasticity. Journal of Econometrics, 31(3), 307–327. <https://doi.org/10.1016/0304-4076%2886%2990063-1>
+
+Christoffersen, P. F. (1998). Evaluating Interval Forecasts. International Economic Review, 39(4), 841–862. <https://doi.org/10.2307/2527341>
+
+Chronopoulos, I., Raftapostolos, A., & Kapetanios, G. (2024). Forecasting Value-at-Risk Using Deep Neural Network Quantile Regression. Journal of Financial Econometrics, 22(3), 636–669. <https://doi.org/10.1093/jjfinec/nbad014>
+
+Corsi, F. (2009). A Simple Approximate Long-Memory Model of Realized Volatility. Journal of Financial Econometrics, 7(2), 174–196. <https://doi.org/10.1093/jjfinec/nbp001>
+
+Corsi, F., Audrino, F., & Renò, R. (2012). HAR modeling for realized volatility forecasting. In L. Bauwens, C. Hafner, & S. Laurent (Eds.), Handbook of Volatility Models and Their Applications (pp. 363–382). Wiley. <https://doi.org/10.1002/9781118272039.ch15>
+
+Engle, R. F. (1982). Autoregressive conditional heteroscedasticity with estimates of the variance of United Kingdom inflation. Econometrica, 50(4), 987–1007. <https://doi.org/10.2307/1912773>
+
+Engle, R. F., & Manganelli, S. (2004). CAViaR: Conditional Autoregressive Value at Risk by Regression Quantiles. Journal of Business & Economic Statistics, 22(4), 367–381. <https://doi.org/10.1198/073500104000000370>
+
+Gers, F. A., Schmidhuber, J., & Cummins, F. (2000). Learning to forget: Continual prediction with LSTM. Neural Computation, 12(10), 2451–2471. <https://doi.org/10.1162/089976600300015015>
+
+Geweke, J., & Porter-Hudak, S. (1983). The estimation and application of long memory time series models. Journal of Time Series Analysis, 4(4), 221–238. <https://doi.org/10.1111/j.1467-9892.1983.tb00371.x>
+
+Glosten, L. R., Jagannathan, R., & Runkle, D. E. (1993). On the relation between the expected value and the volatility of the nominal excess return on stocks. The Journal of Finance, 48(5), 1779–1801. <https://doi.org/10.1111/j.1540-6261.1993.tb05128.x>
+
+Gneiting, T., Wolffram, D., Resin, J., Kraus, K., Bracher, J., Dimitriadis, T., Hagenmeyer, V., Jordan, A. I., Lerch, S., Phipps, K., & Schienle, M. (2023). Model Diagnostics and Forecast Evaluation for Quantiles. Annual Review of Statistics and Its Application, 10, 597–621. <https://doi.org/10.1146/annurev-statistics-032921-020240>
+
+Granger, C. W. J., & Hyung, N. (2004). Occasional structural breaks and long memory with an application to the S&P 500 absolute stock returns. Journal of Empirical Finance, 11(3), 399–421. <https://doi.org/10.1016/j.jempfin.2003.03.001>
+
+Haugom, E., Ray, R., Ullrich, C. J., Veka, S., & Westgaard, S. (2016). A parsimonious quantile regression model to forecast day-ahead value-at-risk. Finance Research Letters, 16, 196–207. <https://doi.org/10.1016/j.frl.2015.12.006>
+
+Hendricks, D. (1996). Evaluation of value-at-risk models using historical data. Federal Reserve Bank of New York Economic Policy Review, 2(1), 39–69. <https://www.newyorkfed.org/research/epr/96v02n1/9604hend.html>
+
+Hochreiter, S., & Schmidhuber, J. (1997). Long Short-Term Memory. Neural Computation, 9(8), 1735–1780. <https://doi.org/10.1162/neco.1997.9.8.1735>
+
+Holm, S. (1979). A simple sequentially rejective multiple test procedure. Scandinavian Journal of Statistics, 6(2), 65–70. <https://www.jstor.org/stable/4615733>
+
+Jarque, C. M., & Bera, A. K. (1987). A test for normality of observations and regression residuals. International Statistical Review, 55(2), 163–172. <https://doi.org/10.2307/1403192>
+
+Kingma, D. P., & Ba, J. (2015). Adam: A method for stochastic optimization. Third International Conference on Learning Representations. <https://arxiv.org/abs/1412.6980>
+
+Koenker, R., & Bassett, G., Jr. (1978). Regression Quantiles. Econometrica, 46(1), 33–50. <https://doi.org/10.2307/1913643>
+
+Kupiec, P. H. (1995). Techniques for Verifying the Accuracy of Risk Measurement Models. The Journal of Derivatives, 3(2), 73–84. <https://doi.org/10.3905/jod.1995.407942>
+
+Kılıç, R. (2026). Linear and nonlinear econometric models versus machine-learning models: Evidence from realized-volatility forecasting. Finance and Economics Discussion Series 2025-061r1. Board of Governors of the Federal Reserve System. <https://doi.org/10.17016/FEDS.2025.061r1>
+
+Ljung, G. M., & Box, G. E. P. (1978). On a measure of lack of fit in time series models. Biometrika, 65(2), 297–303. <https://doi.org/10.1093/biomet/65.2.297>
+
+Meng, X., & Taylor, J. W. (2018). An approximate long-memory range-based approach for value at risk estimation. International Journal of Forecasting, 34(3), 377–388. <https://doi.org/10.1016/j.ijforecast.2017.11.007>
+
+Moon, S. J., Jeon, J.-J., Lee, J. S. H., & Kim, Y. (2021). Learning Multiple Quantiles With Neural Networks. Journal of Computational and Graphical Statistics, 30(4), 1238–1248. <https://doi.org/10.1080/10618600.2021.1909601>
+
+Taylor, J. W. (2000). A quantile regression neural network approach to estimating the conditional density of multiperiod returns. Journal of Forecasting, 19(4), 299–311. <https://doi.org/10.1002/1099-131X%28200007%2919%3A4%3C299%3A%3AAID-FOR775%3E3.0.CO%3B2-V>
+
+Vo, M. (2026). Deep Quantile Forecasting: Evaluating Advanced Neural Networks for Multi-Horizon Value-at-Risk. International Journal of Financial Studies, 14(8), 218. <https://doi.org/10.3390/ijfs14080218>
+
+Wang, J., Wang, S., Lv, M., & Jiang, H. (2024). Forecasting VaR and ES by using deep quantile regression, GANs-based scenario generation, and heterogeneous market hypothesis. Financial Innovation, 10, 36. <https://doi.org/10.1186/s40854-023-00564-5>
+
+
+
+# Appendix A. Crisis and post-crisis subperiods
+
+| Model | Loss | Hits | E[hits] | Rate | UC p | CC p | Refit |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+{{crisis_01}}
+
+Table 9. GFC-related stress (482 dates). Panel A. 1% lower tail.
+
+
+
+| Model | Loss | Hits | E[hits] | Rate | UC p | CC p | Refit |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+{{crisis_05}}
+
+Table 10. GFC-related stress (482 dates). Panel B. 5% lower tail.
+
+
+
+| Model | Loss | Hits | E[hits] | Rate | UC p | CC p | Refit |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+{{crisis_10}}
+
+Table 11. GFC-related stress (482 dates). Panel C. 10% lower tail.
+
+
+*Loss is mean pinball loss ×10,000; bold marks each unrounded panel minimum. A dot (·) denotes an individual p-value ≥0.05. All forecasts are daily. Decisions use unrounded p-values. Refit denotes parameter updates.*
+
+
+
+
+
+| Model | Loss | Hits | E[hits] | Rate | UC p | CC p | Refit |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+{{post_01}}
+
+Table 12. Post-GFC (2,136 dates). Panel A. 1% lower tail.
+
+
+
+| Model | Loss | Hits | E[hits] | Rate | UC p | CC p | Refit |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+{{post_05}}
+
+Table 13. Post-GFC (2,136 dates). Panel B. 5% lower tail.
+
+
+
+| Model | Loss | Hits | E[hits] | Rate | UC p | CC p | Refit |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+{{post_10}}
+
+Table 14. Post-GFC (2,136 dates). Panel C. 10% lower tail.
+
+
+*Loss is mean pinball loss ×10,000; bold marks each unrounded panel minimum. A dot (·) denotes an individual p-value ≥0.05. All forecasts are daily. Decisions use unrounded p-values. Refit denotes parameter updates.* At three decimals, two pairs share a displayed value. At 1%, HAR-DW scores 2.905243 and HAR-D scores 2.905310. At 10%, HAR-D scores 16.796576 and MLP-QR scores 16.797268.
+
+# Appendix B. Sensitivity to lookback, initialization and window length
+
+| Lookback | 1% | 5% | 10% |
+| --- | --- | --- | --- |
+{{lookback}}
+
+Table 15. Descriptive lookback sensitivity, mean loss ×10,000.
+
+
+![Figure 15. LSTM lookback sensitivity by tail and evaluation period.](../../results/evaluation/figures/figS1_lookback_performance.png){width=6.18in}
+
+
+
+![Figure 16. Classical window sensitivity across all five daily specifications.](../../results/evaluation/figures/figS2_classical_window_sensitivity.png){width=6.18in}
+
+![Figure 17. Variation across five seed forecasts and loss of the ensemble quantile. The ensemble averages predictions before computing loss.](../../results/evaluation/figures/figS3_seed_variability.png){width=6.18in}
+
+
+
+
+| Model | Tail | W = 500 | W = 1,000 | W = 1,500 | W = 2,000 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+{{window_full}}
+
+Table 16. Full-period mean pinball loss by classical estimation window (2,618 dates).
+
+
+*Loss is multiplied by 10,000. Bold identifies the lowest unrounded value in each row. All specifications refit daily on the same target dates.*
+
+
+| Model | Tail | Full period | Crisis | Post-crisis |
+| --- | ---: | ---: | ---: | ---: |
+{{best_window}}
+
+Table 17. Window with the lowest observed loss, by period (training days).
+
+
+*Minima use unrounded losses. These retrospective comparisons do not enter model selection.*
+
+
+
+
+
+| Model | Tail | W = 500 | W = 1,000 | W = 1,500 | W = 2,000 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+{{window_crisis}}
+
+Table 18. Crisis and post-crisis mean pinball loss by classical estimation window. Panel A. Crisis (482 dates).
+
+
+
+| Model | Tail | W = 500 | W = 1,000 | W = 1,500 | W = 2,000 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+{{window_post}}
+
+Table 19. Crisis and post-crisis mean pinball loss by classical estimation window. Panel B. Post-crisis (2,136 dates).
+
+
+*Loss is multiplied by 10,000. Bold identifies the lowest unrounded value within each row.*
+
+
+
+# Appendix C. Full-period coverage and dynamic calibration
+
+
+| Model | Rate | Hits | UC p | CC p | DQ | DQ p | Holm p |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+{{calibration_01}}
+
+Table 20. Full-period calibration at 1%. Expected breaches = 26.18.
+
+
+
+| Model | Rate | Hits | UC p | CC p | DQ | DQ p | Holm p |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+{{calibration_05}}
+
+Table 21. Full-period calibration at 5%. Expected breaches = 130.90.
+
+
+
+| Model | Rate | Hits | UC p | CC p | DQ | DQ p | Holm p |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+{{calibration_10}}
+
+Table 22. Full-period calibration at 10%. Expected breaches = 261.80.
+
+
+Counts and rates use all 2,618 dates. DQ uses the last 2,616 responses. Dashes identify supplementary raw tests outside the primary family. Probabilities below 0.0001 are displayed as inequalities.
+
+# Appendix D. Re-estimation sensitivity and computational evidence
+
+The sensitivity experiment holds the 1,000-day window and daily inputs fixed, carrying coefficients forward from the first date of each update block. Daily and 21-day forecasts match the frozen paths within 1e−10 in decimal returns. Positive values in Table 23 indicate higher loss than daily refitting.
+
+
+| Refresh interval (days) | 1% tail | 5% tail | 10% tail |
+|---:|---:|---:|---:|
+{{refresh}}
+
+Table 23. Change in HAR-DWM loss with less frequent refitting.
+
+
+All full-sample changes were below 1% in absolute value at the five tested intervals. During the GFC, refreshing every 63 days changed loss by −1.34%, +3.59% and +2.18% across the same tails. The full-sample stability therefore permits larger stress-period changes. This sensitivity applies to HAR and these block anchors. The neural models retained their fixed 21-day schedule. har_refresh_sensitivity.csv supplies losses and hit counts for all three periods.
+
+**Computational cost.**
+
+Across 2,500 neural block–seed fits, total worker time was 4.86 hours, including early stopping and final refits. Four parallel workers completed the 1,562 additional fits in 56.3 minutes. Elapsed time for the preceding 938 fits is unavailable.
+
+The formal continuation ran Windows 11 x64, Python 3.12.5 and CPU-only PyTorch 2.10.0. Each worker used one intra-op and one inter-op PyTorch thread. The launching script set OMP_NUM_THREADS, MKL_NUM_THREADS and OPENBLAS_NUM_THREADS to one. The historical environment log omits the CPU model. The CPU queried on the current workstation is an Intel Core i5-11320H with four physical cores and eight logical processors. 
+
+Mean logged time per block–seed fit was 2.99 s for the MLP and 8.20, 9.08 and 7.74 s for the three LSTMs (7.00 s across specifications). The neural environment also used NumPy 2.3.5, pandas 2.2.3 and SciPy 1.17.0.
+
+**Independent GARCH fits.** With W = 1,000, an independent arch 7.2.0 constant-mean GARCH(1,1)-t fit used each identical dated return window. All 2,618 fits converged. Mean absolute differences from the original quantiles were 0.144, 0.062 and 0.040 basis points at the three tails. The largest absolute difference was 1.234 bp on 27 March 2018 at 1%; the original fitted persistence on that date was 0.99296. The comparison does not isolate initialization, constraints or optimization. A separate closed-form reconstruction using the original fitted parameters reproduced all 7,854 forecast quantiles within 0.000001 bp.
+

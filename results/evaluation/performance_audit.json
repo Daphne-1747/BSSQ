@@ -1,0 +1,74 @@
+{
+  "oos_dates": 2618,
+  "first": "2008-02-05",
+  "last": "2018-06-27",
+  "main_unique_model_date_alpha": 78540,
+  "missing_or_nonfinite_forecasts": 0,
+  "duplicate_model_date_alpha": 0,
+  "all_forecasts_match_raw_return_dates": true,
+  "all_models_use_same_raw_returns": true,
+  "classical_window_count": 4,
+  "period_counts": {
+    "full": 2618,
+    "GFC-related stress": 482,
+    "Post-GFC": 2136
+  },
+  "official_reference_tolerance": 1e-12,
+  "official_max_absolute_errors": {
+    "classical_W500": {
+      "n": 0.0,
+      "actual_hits": 0.0,
+      "expected_hits": 0.0,
+      "failure_rate": 0.0,
+      "mean_pinball": 2.6020852139652106e-18,
+      "uc_p": 0.0,
+      "cc_p": 2.1760371282653068e-13
+    },
+    "classical_W1000": {
+      "n": 0.0,
+      "actual_hits": 0.0,
+      "expected_hits": 0.0,
+      "failure_rate": 0.0,
+      "mean_pinball": 4.336808689942018e-18,
+      "uc_p": 0.0,
+      "cc_p": 1.3444800828210646e-13
+    },
+    "classical_W1500": {
+      "n": 0.0,
+      "actual_hits": 0.0,
+      "expected_hits": 0.0,
+      "failure_rate": 0.0,
+      "mean_pinball": 5.204170427930421e-18,
+      "uc_p": 0.0,
+      "cc_p": 1.4266365866433262e-13
+    },
+    "classical_W2000": {
+      "n": 0.0,
+      "actual_hits": 0.0,
+      "expected_hits": 0.0,
+      "failure_rate": 0.0,
+      "mean_pinball": 5.204170427930421e-18,
+      "uc_p": 0.0,
+      "cc_p": 1.1057821325266559e-13
+    },
+    "formal_W1000": {
+      "n": 0.0,
+      "actual_hits": 0.0,
+      "expected_hits": 0.0,
+      "failure_rate": 0.0,
+      "mean_pinball": 2.6020852139652106e-18,
+      "uc_p": 9.303668946358812e-14,
+      "cc_p": 3.106404022901188e-13
+    }
+  },
+  "forecast_source_max_absolute_errors": {
+    "classical": 0.0,
+    "neural": 0.0,
+    "matched": 0.0,
+    "five_seed_mean": 9.71445146547012e-17
+  },
+  "cc_convention": "Conditional on first indicator within each period; N-1 transitions.",
+  "hit_convention": "Strict realized return < forecast quantile; return units are decimal.",
+  "rolling_convention": "Trailing 60 observed target days including current; first 59 blank.",
+  "source_precedence": "Formal W1000 for eight models; classical W1000 adds HAR-D and HAR-DW."
+}
